@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {available, combinedCare, example, finish, gauge, post, reserve, size, step, stock, validate} from './domain.js';
+import {available, combinedCare, example, finish, gauge, post, reserve, shaping, size, step, stock, validate} from './domain.js';
 
+import {HTTPSYarnProvider} from "./search.js";
 test('stock held by another project is protected and completion is atomic', () => {
   const state = example();
   const project = state.projects[0];
@@ -53,4 +54,44 @@ test('care uses the lowest known temperature and detects conflicts and missing s
   assert.equal(care.noTumble,true);
   assert.match(combinedCare([label,{care:{source:'brand',wash:'机洗'}}]).warnings[0],/没有共同方法/);
   assert.deepEqual(combinedCare([label,{care:{}}]).wash,[]);
+});
+
+test('legacy backup keeps ledger IDs and separates product, colorway, and lot', () => {
+  const source = example();
+  const {products,colors,profiles,preferences,...old} = structuredClone(source);
+  old.version = 1;
+  for (const lot of old.yarn) { delete lot.product; delete lot.colorway; }
+  const originalLotIDs = old.yarn.map(item => item.id);
+  const originalLedger = old.ledger;
+  const updated = validate(JSON.parse(JSON.stringify(old)));
+  assert.equal(updated.version,2);
+  assert.deepEqual(updated.yarn.map(item => item.id),originalLotIDs);
+  assert.deepEqual(updated.ledger,originalLedger.map(item => JSON.parse(JSON.stringify(item))));
+  assert.equal(updated.products.length,source.products.length);
+  assert.equal(updated.colors.length,source.colors.length);
+  assert.equal(updated.reservations[0].grams,170);
+});
+
+test('shaping uses only permitted rows and reports incompatible rules', () => {
+  assert.deepEqual(shaping({start:20,end:28,rows:12,change:2,side:'rs',symmetric:true}).map(event => event.row),[1,5,7,11]);
+  assert.equal(shaping({start:30,end:24,rows:9,change:2,side:'ws'}).at(-1).total,24);
+  assert.throws(() => shaping({start:20,end:28,rows:4,change:2,side:'rs'}),/可用行数不足/);
+  assert.throws(() => shaping({start:20,end:28,rows:12,change:2,multiple:4}),/花样倍数/);
+  assert.throws(() => shaping({start:20,end:25,rows:12,change:2}),/整除/);
+});
+
+test('authorized search normalizes candidates, checks HTTPS, and deduplicates', async () => {
+  const row = {id:'1',name:'Test yarn',brand:'Fixture',source:'https://example.test/product',grams:50,meters:120};
+  const requests = [];
+  const provider = new HTTPSYarnProvider('https://example.test/catalog',async (url,options) => {
+    requests.push([url,options]);
+    const result = url.pathname.endsWith('/product') ? row : [row,row,{...row,id:'2',source:'http://example.test/product'}];
+    return new Response(JSON.stringify(result));
+  });
+  assert.equal((await provider.search('毛线'))[0].skein,50);
+  assert.equal((await provider.search('毛线')).length,1);
+  assert.equal((await provider.fetchProduct('1')).meters,120);
+  assert.equal(requests[0][0].searchParams.get('q'),'毛线');
+  assert.equal(requests[0][1].credentials,'omit');
+  assert.throws(() => new HTTPSYarnProvider('https://user:password@example.test'),/不含凭证/);
 });

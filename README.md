@@ -4,7 +4,7 @@
 
 ## 网页版
 
-无需 Xcode。网页版支持本地库存、图样、项目和计数、尺码及备份，可部署到 HTTPS 静态站点。详见 [Web/README.md](Web/README.md)。
+无需 Xcode。在仓库根目录运行 `python3 Web/serve.py --open`，默认从 http://localhost:3000/ 使用。详见 [Web/README.md](Web/README.md)。
 
 ## 安装和运行
 

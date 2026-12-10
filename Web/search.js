@@ -1,0 +1,67 @@
+import {check} from './domain.js';
+
+export function searchEndpoint(input) {
+  if (!input) return '';
+  const url = new URL(input);
+  check(url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash,
+    '请输入不含凭证或查询参数的 HTTPS 服务地址。');
+  return url.href.replace(/\/$/,'');
+}
+
+function candidate(item) {
+  check(item && typeof item === 'object' && typeof item.id === 'string' && item.id.trim() &&
+    typeof item.name === 'string' && item.name.trim(), '数据源返回了无效产品。');
+  const source = searchEndpointLink(item.source);
+  const quantity = value => Number.isFinite(value) && value > 0 ? value : undefined;
+  return {id:item.id,name:item.name.trim(),brand:typeof item.brand === 'string' ? item.brand.trim() : '',
+    source,skein:quantity(item.grams),meters:quantity(item.meters),
+    weight:typeof item.weight === 'string' ? item.weight : '',
+    colorways:Array.isArray(item.colorways) ? item.colorways.filter(color => color && typeof color.name === 'string' &&
+      (color.code == null || typeof color.code === 'string')).map(color => ({name:color.name,code:color.code ?? ''})) : []};
+}
+
+export function searchEndpointLink(input) {
+  const url = new URL(input);
+  check(url.protocol === 'https:' && !url.username && !url.password, '数据源必须提供有效的 HTTPS 产品链接。');
+  return url.href;
+}
+
+export class HTTPSYarnProvider {
+  constructor(endpoint, request = (url, options) => fetch(url, options)) {
+    this.endpoint = searchEndpoint(endpoint);
+    check(this.endpoint,'在线搜索未配置。');
+    this.request = request;
+  }
+  async query(path,key,input,signal) {
+    const url = new URL(this.endpoint + '/' + path);
+    url.searchParams.set(key,input);
+    const response = await this.request(url,{signal,headers:{Accept:'application/json'},
+      credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+    check(response.ok,'授权服务返回错误（' + response.status + '）。');
+    check(!response.url || new URL(response.url).protocol === 'https:', '数据源返回了非 HTTPS 响应。');
+    const body = await response.text();
+    check(body.length <= 2000000, '数据源响应过大。');
+    return JSON.parse(body);
+  }
+  async search(query,signal) {
+    check(query.trim() && query.trim().length <= 200,'请输入 1 到 200 字的查询。');
+    const results = await this.query('search','q',query.trim(),signal);
+    check(Array.isArray(results),'数据源未返回产品列表。');
+    const ids = new Set(), signatures = new Set(), valid = [];
+    for (const result of results.slice(0,100)) {
+      try {
+        const item = candidate(result);
+        const signature = JSON.stringify([item.brand.toLowerCase(),item.name.toLowerCase(),item.source]);
+        if (!ids.has(item.id) && !signatures.has(signature)) {
+          ids.add(item.id); signatures.add(signature); valid.push(item);
+        }
+      } catch { /* Individual incomplete results are excluded. */ }
+    }
+    return valid;
+  }
+  async fetchProduct(identifier, signal) {
+    const result = candidate(await this.query('product','id',identifier,signal));
+    check(result.id === identifier,'数据源返回的产品编号不匹配。');
+    return result;
+  }
+}
