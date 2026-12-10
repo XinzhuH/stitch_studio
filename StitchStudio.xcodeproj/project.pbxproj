@@ -1,0 +1,57 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		C20E47FE12257B566D2D1493 /* Design.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Design.swift; sourceTree = "<group>"; };
+		926666C73ED283C660DBF840 /* Design.swift */ = { isa = PBXBuildFile; fileRef = C20E47FE12257B566D2D1493 /* Design.swift */; };
+		95986D2EBAF8821028E11AA1 /* StudioApp.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioApp.swift; sourceTree = "<group>"; };
+		C83DB0A8AE8BD3C0D6DBFCB1 /* StudioApp.swift */ = { isa = PBXBuildFile; fileRef = 95986D2EBAF8821028E11AA1 /* StudioApp.swift */; };
+		A6A2A916CDE390C2C778AA6D /* YarnSearch.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YarnSearch.swift; sourceTree = "<group>"; };
+		C37813D4A5FFC3346857E149 /* YarnSearch.swift */ = { isa = PBXBuildFile; fileRef = A6A2A916CDE390C2C778AA6D /* YarnSearch.swift */; };
+		BDEECB4F722A80A4FE7B1855 /* Calculations.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Calculations.swift; sourceTree = "<group>"; };
+		9B2DF56F372D5672317FD724 /* Calculations.swift */ = { isa = PBXBuildFile; fileRef = BDEECB4F722A80A4FE7B1855 /* Calculations.swift */; };
+		32B28B8AC4806D38F62F4C57 /* CareCounter.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CareCounter.swift; sourceTree = "<group>"; };
+		B89EB1420FF9F00045750801 /* CareCounter.swift */ = { isa = PBXBuildFile; fileRef = 32B28B8AC4806D38F62F4C57 /* CareCounter.swift */; };
+		4C98CB99952163FFF0BF8C0F /* Inventory.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Inventory.swift; sourceTree = "<group>"; };
+		576FC0EA1D206B3F338891D6 /* Inventory.swift */ = { isa = PBXBuildFile; fileRef = 4C98CB99952163FFF0BF8C0F /* Inventory.swift */; };
+		82ED4D144E717A207DD81702 /* Library.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
+		0AD649537C2B734B5653CCA7 /* Library.swift */ = { isa = PBXBuildFile; fileRef = 82ED4D144E717A207DD81702 /* Library.swift */; };
+		609E856B866D7FA0326756CD /* Collections.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Collections.swift; sourceTree = "<group>"; };
+		966D04F6E95617CE0027F044 /* Collections.swift */ = { isa = PBXBuildFile; fileRef = 609E856B866D7FA0326756CD /* Collections.swift */; };
+		C13F474787C76CB15801C66A /* Patterns.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Patterns.swift; sourceTree = "<group>"; };
+		F94ECB11BE667879542CB2F6 /* Patterns.swift */ = { isa = PBXBuildFile; fileRef = C13F474787C76CB15801C66A /* Patterns.swift */; };
+		7098A2A3F116674F4222ED4D /* Projects.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Projects.swift; sourceTree = "<group>"; };
+		EB1E0C80CC46C455ED6CF3DD /* Projects.swift */ = { isa = PBXBuildFile; fileRef = 7098A2A3F116674F4222ED4D /* Projects.swift */; };
+		07CC4C437947933C0086B8A4 /* Stash.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stash.swift; sourceTree = "<group>"; };
+		E491C16784F99F57835894CB /* Stash.swift */ = { isa = PBXBuildFile; fileRef = 07CC4C437947933C0086B8A4 /* Stash.swift */; };
+		CB87E8F083A84604A4ADC832 /* Studio.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Studio.swift; sourceTree = "<group>"; };
+		DA3EC462799681C944A44814 /* Studio.swift */ = { isa = PBXBuildFile; fileRef = CB87E8F083A84604A4ADC832 /* Studio.swift */; };
+		9F2F1EEA5572FDBC90F2E07D /* Tools.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tools.swift; sourceTree = "<group>"; };
+		F9786BD98ED197EC18F4097B /* Tools.swift */ = { isa = PBXBuildFile; fileRef = 9F2F1EEA5572FDBC90F2E07D /* Tools.swift */; };
+		EED084913E82FC7EADA9FEE0 /* App */ = { isa = PBXGroup; children = (C20E47FE12257B566D2D1493 /* Design.swift */, 95986D2EBAF8821028E11AA1 /* StudioApp.swift */, A6A2A916CDE390C2C778AA6D /* YarnSearch.swift */); path = App; sourceTree = "<group>"; };
+		26865C40154F0D7A6C2538CD /* Core */ = { isa = PBXGroup; children = (BDEECB4F722A80A4FE7B1855 /* Calculations.swift */, 32B28B8AC4806D38F62F4C57 /* CareCounter.swift */, 4C98CB99952163FFF0BF8C0F /* Inventory.swift */, 82ED4D144E717A207DD81702 /* Library.swift */); path = Core; sourceTree = "<group>"; };
+		6211FDF60122E2507D956B77 /* Features */ = { isa = PBXGroup; children = (609E856B866D7FA0326756CD /* Collections.swift */, C13F474787C76CB15801C66A /* Patterns.swift */, 7098A2A3F116674F4222ED4D /* Projects.swift */, 07CC4C437947933C0086B8A4 /* Stash.swift */, CB87E8F083A84604A4ADC832 /* Studio.swift */, 9F2F1EEA5572FDBC90F2E07D /* Tools.swift */); path = Features; sourceTree = "<group>"; };
+		DD7515651869F2F9A22232DF /* en */ = { isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "en"; path = "en.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		E29345769104474DE1DED528 /* zh-Hans */ = { isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		99F223CAED42AC60BA66F2D2 /* Localizable.strings */ = { isa = PBXVariantGroup; children = (DD7515651869F2F9A22232DF /* en */, E29345769104474DE1DED528 /* zh-Hans */); name = Localizable.strings; sourceTree = "<group>"; };
+		139A03560DB0F0A8674F87F8 /* Localizable.strings */ = { isa = PBXBuildFile; fileRef = 99F223CAED42AC60BA66F2D2 /* Localizable.strings */; };
+		506F7BBCF8B7451EF244C38E /* Resources */ = { isa = PBXGroup; children = (99F223CAED42AC60BA66F2D2 /* Localizable.strings */); path = Resources; sourceTree = "<group>"; };
+		44815357DBCF24C9FC8EC672 /* StitchStudio.app */ = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StitchStudio.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BE43C1D0D811957F17D2EEBB /* Products */ = { isa = PBXGroup; children = (44815357DBCF24C9FC8EC672 /* StitchStudio.app */); name = Products; sourceTree = "<group>"; };
+		14B1707CB3DDF5B2A55575A7 /* Main */ = { isa = PBXGroup; children = (EED084913E82FC7EADA9FEE0 /* App */, 26865C40154F0D7A6C2538CD /* Core */, 6211FDF60122E2507D956B77 /* Features */, 506F7BBCF8B7451EF244C38E /* Resources */, BE43C1D0D811957F17D2EEBB /* Products */); sourceTree = "<group>"; };
+		A873906F9BD0E76527CB0827 /* Sources */ = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (926666C73ED283C660DBF840 /* Design.swift */, C83DB0A8AE8BD3C0D6DBFCB1 /* StudioApp.swift */, C37813D4A5FFC3346857E149 /* YarnSearch.swift */, 9B2DF56F372D5672317FD724 /* Calculations.swift */, B89EB1420FF9F00045750801 /* CareCounter.swift */, 576FC0EA1D206B3F338891D6 /* Inventory.swift */, 0AD649537C2B734B5653CCA7 /* Library.swift */, 966D04F6E95617CE0027F044 /* Collections.swift */, F94ECB11BE667879542CB2F6 /* Patterns.swift */, EB1E0C80CC46C455ED6CF3DD /* Projects.swift */, E491C16784F99F57835894CB /* Stash.swift */, DA3EC462799681C944A44814 /* Studio.swift */, F9786BD98ED197EC18F4097B /* Tools.swift */); runOnlyForDeploymentPostprocessing = 0; };
+		55F39A99D7A5D0DBCEFE28FC /* Frameworks */ = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		66DC4BA3B80095C5C71946C2 /* Resources */ = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (139A03560DB0F0A8674F87F8 /* Localizable.strings */); runOnlyForDeploymentPostprocessing = 0; };
+		C11949FC407A6737C9A2013E /* Debug */ = { isa = XCBuildConfiguration; buildSettings = { IPHONEOS_DEPLOYMENT_TARGET = 18.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; CLANG_ENABLE_MODULES = YES; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; ENABLE_TESTABILITY = YES; DEBUG_INFORMATION_FORMAT = dwarf; }; name = Debug; };
+		3F1650D96FD2F2BD3A86ED2B /* Release */ = { isa = XCBuildConfiguration; buildSettings = { IPHONEOS_DEPLOYMENT_TARGET = 18.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; CLANG_ENABLE_MODULES = YES; SWIFT_COMPILATION_MODE = wholemodule; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; }; name = Release; };
+		278D267AFCB505E68FBA265A /* Project */ = { isa = XCConfigurationList; buildConfigurations = (C11949FC407A6737C9A2013E /* Debug */, 3F1650D96FD2F2BD3A86ED2B /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		8FD04B498DEA439E29D4E0BC /* Debug */ = { isa = XCBuildConfiguration; buildSettings = { GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Stitch Studio"; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; PRODUCT_BUNDLE_IDENTIFIER = com.stitchstudio.app; PRODUCT_NAME = StitchStudio; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 0.1.0; TARGETED_DEVICE_FAMILY = "1,2"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; CODE_SIGN_STYLE = Automatic; }; name = Debug; };
+		B873CAA797FFB49CC9EFB89C /* Release */ = { isa = XCBuildConfiguration; buildSettings = { GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Stitch Studio"; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; PRODUCT_BUNDLE_IDENTIFIER = com.stitchstudio.app; PRODUCT_NAME = StitchStudio; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 0.1.0; TARGETED_DEVICE_FAMILY = "1,2"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; CODE_SIGN_STYLE = Automatic; }; name = Release; };
+		F63FF479DB561CA0E0343D4D /* Target */ = { isa = XCConfigurationList; buildConfigurations = (8FD04B498DEA439E29D4E0BC /* Debug */, B873CAA797FFB49CC9EFB89C /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		FBED39D9A3D6367116C83210 /* StitchStudio */ = { isa = PBXNativeTarget; buildConfigurationList = F63FF479DB561CA0E0343D4D /* Target */; buildPhases = (A873906F9BD0E76527CB0827 /* Sources */, 55F39A99D7A5D0DBCEFE28FC /* Frameworks */, 66DC4BA3B80095C5C71946C2 /* Resources */); buildRules = (); dependencies = (); name = StitchStudio; productName = StitchStudio; productReference = 44815357DBCF24C9FC8EC672 /* StitchStudio.app */; productType = "com.apple.product-type.application"; };
+		1E8060C90E7D8FBD9CA529D6 /* StitchStudio */ = { isa = PBXProject; attributes = { LastUpgradeCheck = 1600; }; buildConfigurationList = 278D267AFCB505E68FBA265A /* Project */; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, "zh-Hans"); mainGroup = 14B1707CB3DDF5B2A55575A7 /* Main */; productRefGroup = BE43C1D0D811957F17D2EEBB /* Products */; projectDirPath = ""; projectRoot = ""; targets = (FBED39D9A3D6367116C83210 /* StitchStudio */); };
+	};
+	rootObject = 1E8060C90E7D8FBD9CA529D6 /* StitchStudio */;
+}
