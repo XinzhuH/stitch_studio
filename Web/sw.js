@@ -1,4 +1,4 @@
-const cacheName = 'stitch-web-v3';
+const cacheName = 'stitch-web-v4';
 const files = ['./', './index.html', './studio.css', './studio.js', './domain.js', './search.js', './manifest.webmanifest', './icon.png'];
 self.addEventListener('install', event => event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files)).then(() => self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys =>
@@ -6,6 +6,7 @@ self.addEventListener('activate', event => event.waitUntil(caches.keys().then(ke
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || !url.href.startsWith(self.registration.scope)) return;
+  if (url.pathname.includes('/api/yarn/')) return;
   if (event.request.mode === 'navigate') {
     event.respondWith(fetch(event.request).catch(() => caches.match('./index.html')));
   } else {

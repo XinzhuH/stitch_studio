@@ -4,3 +4,6 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 .DS_Store
+Web/__pycache__/
+Web/yarn-sources.local.json
+Web/.env

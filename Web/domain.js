@@ -9,7 +9,7 @@ export const netUsed = (state, project, yarn) => state.ledger.filter(entry => en
 export function check(condition, message) { if (!condition) throw new Error(message); }
 export const units = {cm:1,in:2.54,g:1,oz:28.349523125,m:1,yd:0.9144};
 
-const productFields = ['name','brand','fiber','fibers','weight','skein','meters','superwash','source','retrievedAt','care'];
+const productFields = ['name','brand','fiber','fibers','weight','skein','meters','superwash','source','retrievedAt','kind','evidence','care'];
 const productSpecs = lot => Object.fromEntries(productFields.map(key => [key,lot[key]]));
 const normalized = value => String(value ?? '').trim().toLocaleLowerCase();
 const productKey = product => JSON.stringify([normalized(product.brand),normalized(product.name)]);

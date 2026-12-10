@@ -8,13 +8,20 @@ export function searchEndpoint(input) {
   return url.href.replace(/\/$/,'');
 }
 
-function candidate(item) {
+export function candidate(item) {
   check(item && typeof item === 'object' && typeof item.id === 'string' && item.id.trim() &&
     typeof item.name === 'string' && item.name.trim(), '数据源返回了无效产品。');
   const source = searchEndpointLink(item.source);
   const quantity = value => Number.isFinite(value) && value > 0 ? value : undefined;
   return {id:item.id,name:item.name.trim(),brand:typeof item.brand === 'string' ? item.brand.trim() : '',
     source,skein:quantity(item.grams),meters:quantity(item.meters),
+    kind:typeof item.kind === 'string' ? item.kind : '',
+    fiber:typeof item.fiber === 'string' ? item.fiber : '',
+    retrievedAt:typeof item.retrievedAt === 'string' ? item.retrievedAt : undefined,
+    evidence:item.evidence && typeof item.evidence === 'object' ? item.evidence : {},
+    discovery:item.discovery === true,aiAvailable:item.aiAvailable === true,
+    warning:typeof item.warning === 'string' ? item.warning : '',
+
     weight:typeof item.weight === 'string' ? item.weight : '',
     colorways:Array.isArray(item.colorways) ? item.colorways.filter(color => color && typeof color.name === 'string' &&
       (color.code == null || typeof color.code === 'string')).map(color => ({name:color.name,code:color.code ?? ''})) : []};
@@ -61,6 +68,29 @@ export class HTTPSYarnProvider {
   }
   async fetchProduct(identifier, signal) {
     const result = candidate(await this.query('product','id',identifier,signal));
+    check(result.id === identifier,'数据源返回的产品编号不匹配。');
+    return result;
+  }
+}
+
+
+export class LocalYarnProvider {
+  async query(path,params,signal) {
+    const url = new URL('./api/yarn/' + path,location.href);
+    url.search = new URLSearchParams(params);
+    const response = await fetch(url,{signal,headers:{Accept:'application/json','X-Stitch-Studio':'yarn-v1'},cache:'no-store'});
+    check(response.headers.get('content-type')?.includes('application/json'),'请用本机启动命令运行，以启用在线搜索。');
+    const body = await response.json();
+    check(response.ok,body.error || '本机搜索服务暂不可用。');
+    return body;
+  }
+  async status(signal) { return this.query('status',{},signal); }
+  async search(query,signal) {
+    const body = await this.query('search',{q:query},signal);
+    return {results:body.results.map(candidate),warnings:body.warnings ?? []};
+  }
+  async fetchProduct(identifier,signal,ai = false) {
+    const result = candidate(await this.query('product',{id:identifier,ai:ai ? '1' : '0'},signal));
     check(result.id === identifier,'数据源返回的产品编号不匹配。');
     return result;
   }

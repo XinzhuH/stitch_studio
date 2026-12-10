@@ -26,16 +26,37 @@ localhost 指打开网页的设备。从 Mac 上运行时，只有该 Mac 可以
 - IndexedDB 保存数据。完整网页版 JSON 可跨浏览器恢复，包含资源、实体关系和流水。已有 V1 格式备份会迁移到 V2 数据模型。网页备份与原生 iOS 备份使用不同格式。
 - 首次在线加载成功后，Service Worker 缓存应用。首次离线访问需要此前加载过该地址。
 
-## 授权毛线目录
+## 在线毛线搜索
 
-在线搜索当前未配置真实授权目录。用户可以继续搜本地产品、按批次复用已有资料或手工录入。浏览器向用户配置的 HTTPS 地址发送查询，凭证应由授权网关保存在服务端。网关必须允许 localhost 的 CORS，并遵守供应商许可及字段来源要求。
+从仓库根目录启动 `python3 Web/serve.py --open`。库存 → 搜索毛线会显示本机启用的数据源。不配置时仍可本地搜索和手动录入。
 
-| 请求 | 响应 |
-| --- | --- |
-| GET /search?q=... | 候选数组 |
-| GET /product?id=... | 一个带相同 id 的产品记录 |
+| 数据源 | 启用方式 | 实际行为 |
+| --- | --- | --- |
+| Ravelry API | 设置 `RAVELRY_ACCESS_KEY` 与 `RAVELRY_PERSONAL_KEY` | 搜索目录、读取指定产品、识别匹配的 Ravelry 图样库毛线链接。生产凭证须有对应读取权限。 |
+| 品牌官网、授权零售商 | 复制 `Web/yarn-sources.example.json` 为 `Web/yarn-sources.local.json`，按实际许可填写，并设 `STITCH_YARN_SOURCES=Web/yarn-sources.local.json` | 从显式授权路径读取 robots.txt 和产品页，提取 JSON-LD 及有明确单位的网页规格。可按登记网址匹配或直接粘贴产品链接。 |
+| Brave Search API | 配置上面的授权网站，再设置 `BRAVE_SEARCH_API_KEY` | 发现授权范围内的产品页。搜索结果标题和摘要不会作为已验证规格入库。 |
+| OpenAI 辅助提取 | 设置 `OPENAI_API_KEY`、`STITCH_OPENAI_MODEL`（支持 Structured Outputs 的模型），并设置授权网站的 `allowAI: true` | 用户每次主动选择“AI 辅助读取”并确认。仅发送该页面的公开截取文本。验证原文引句，数值与单位由确定性代码解析。 |
 
-每条记录必须有字符串 id、name、HTTPS source。可选 brand、grams、meters、weight，以及 colorways 数组，每项有 name 和可选 code。缺失规格传 null。客户端验证 HTTPS 源和结果结构，并对候选去重。已使用受控测试数据验证请求及录入流程。Ravelry 或其他真实目录的生产验收仍依赖其授权与字段许可。
+配置环境变量后重启本机服务。示例：
+
+    cp Web/yarn-sources.example.json Web/yarn-sources.local.json
+    # 在编辑器中替换示例域名及许可依据后：
+    STITCH_YARN_SOURCES=Web/yarn-sources.local.json python3 Web/serve.py --open
+
+网站配置中的 `permission` 是操作者取得授权的记录。网站公开可访问或允许 robots.txt 并不等于可批量复用、保存或发送给第三方处理。保留精确到产品路径的最小允许范围；只有许可明确允许第三方处理时才开启 `allowAI`。获取失败、需要登录、robots 拒绝和重定向均不会自动绕过。产品图、官方色卡图片及网页全文不会下载保存。规格冲突或缺少证据时，相关字段留空并提示核对。
+
+网页读取优先使用已获许可的官网，其次 Ravelry、零售商。产品候选显示可点击的原始来源。保存前可展开“字段来源”查看原文和提取方式。手动编辑已提取字段时，旧证据不会继续归给新值。保留原来的自定义 HTTPS 服务选项，设置后覆盖本机网关；协议仍是 GET /search?q=... 返回数组、GET /product?id=... 返回单项。
+
+权限和上线现状：
+
+- Ravelry 公共 API 文档跳转登录，API 域名的无凭证查询返回 401。搜索和详情已通过受控 API 响应测试，真实账号的字段和许可待验证。 [Ravelry API](https://www.ravelry.com/api) · [Ravelry 条款](https://www.ravelry.com/about/terms)
+- 已调查 Yarnspirations、DROPS 与 Wool Warehouse 的公开爬虫入口。未取得这些站点的程序读取、缓存及再使用许可，因此没有预置为启用来源。 [Yarnspirations 条款](https://www.yarnspirations.com/policies/terms-of-service) · [DROPS robots.txt](https://www.garnstudio.com/robots.txt) · [Wool Warehouse robots.txt](https://www.woolwarehouse.co.uk/robots.txt)
+- Brave 搜索调用按公开文档接线。使用前确认订阅条款允许所需查询、展示方式和保留范围。 [Brave Web Search](https://api-dashboard.search.brave.com/documentation/services/web-search) · [Brave API 条款](https://api-dashboard.search.brave.com/terms-of-service)
+- AI 用 Responses API 严格 JSON Schema，设 `store: false`。启用前仍应核对组织账户和配置的服务端数据处理条款。 [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+
+本机搜索测试：
+
+    python3 -m unittest discover -s Web -p 'test_yarn_gateway.py'
 
 ## 范围
 

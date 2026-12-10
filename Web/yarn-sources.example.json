@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "manufacturer",
+    "base": "https://brand.example/products/",
+    "permission": "填写允许程序读取和保存这些产品规格的真实许可依据",
+    "pages": ["https://brand.example/products/example-yarn"],
+    "allowAI": false
+  },
+  {
+    "kind": "retailer",
+    "base": "https://retailer.example/yarn/",
+    "permission": "填写该零售商授权的范围",
+    "pages": [],
+    "allowAI": false
+  }
+]
