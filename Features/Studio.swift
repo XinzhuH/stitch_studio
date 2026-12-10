@@ -33,7 +33,7 @@ struct Dashboard: View {
         StudioPage(title: "Stitch Studio") {
             if sampleMode { Label("Sample workspace · changes are temporary", systemImage: "info.circle").font(.footnote) }
             VStack(alignment: .leading, spacing: 10) {
-                Text("On the needles").font(.title2.serif())
+                Text("On the needles").font(.system(.title2, design: .serif))
                 if active.isEmpty {
                     Button { addProject = true } label: {
                         StudioTile(title: "Start a project", detail: "Choose a pattern, yarn, and your first section.", symbol: "plus")
@@ -46,7 +46,7 @@ struct Dashboard: View {
                         let section = project.sections.first { $0.id == project.sectionID } ?? project.sections.first
                         VStack(alignment: .leading, spacing: 7) {
                             LocalPhoto(data: project.photo, symbol: "square.stack").frame(height: 140)
-                            Text(project.name).font(.title2.serif())
+                            Text(project.name).font(.system(.title2, design: .serif))
                             if let section { Text("\(section.name) · \(section.counter.completed) rows completed") }
                             Text(project.modified.formatted(date: .abbreviated, time: .shortened)).font(.caption)
                             Text("Resume").font(.headline).foregroundStyle(StudioStyle.accent)
@@ -57,26 +57,26 @@ struct Dashboard: View {
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("Overview").font(.title2.serif())
+                Text("Overview").font(.system(.title2, design: .serif))
                 Text("\(library.lots.count) yarn lots · \(library.patterns.count) patterns · \(active.count) active · \(library.finished.count) finished")
                 let grams = library.lots.reduce(0.0) { $0 + library.inventory.physical($1.id) }
                 Text("\(grams.formatted(.number.precision(.fractionLength(0...1)))) g in stock").foregroundStyle(StudioStyle.muted)
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("Quick tools").font(.title2.serif())
+                Text("Quick tools").font(.system(.title2, design: .serif))
                 NavigationLink { StandaloneCounter() } label: { StudioTile(title: "Row counter", detail: "", symbol: "number") }
                 NavigationLink { SizingTool() } label: { StudioTile(title: "Gauge & sizing", detail: "", symbol: "ruler") }
                 NavigationLink { YarnTool() } label: { StudioTile(title: "Yarn calculator", detail: "", symbol: "scalemass") }
             }.buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 8) {
-                Text("Libraries").font(.title2.serif())
+                Text("Libraries").font(.system(.title2, design: .serif))
                 NavigationLink { SwatchLibraryView() } label: { StudioTile(title: "Swatches", detail: "\(library.swatches.count) saved", symbol: "square.grid.3x3") }
                 NavigationLink { MeasurementsView() } label: { StudioTile(title: "Measurement profiles", detail: "", symbol: "person.crop.rectangle") }
                 NavigationLink { FinishedView() } label: { StudioTile(title: "Finished objects", detail: "", symbol: "checkmark.seal") }
             }.buttonStyle(.plain)
             if let lot = library.lots.max(by: { $0.created < $1.created }) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Recent activity").font(.title2.serif())
+                    Text("Recent activity").font(.system(.title2, design: .serif))
                     NavigationLink { LotView(id: lot.id) } label: { StudioTile(title: library.label(lot.id), detail: "Latest yarn lot", symbol: "shippingbox") }
                 }.buttonStyle(.plain)
             }

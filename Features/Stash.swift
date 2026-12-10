@@ -43,7 +43,7 @@ struct StashView: View {
                                        description: Text("Add yarn or change your search."))
             }
             ForEach(grouped.keys.sorted(), id: \.self) { key in
-                if !key.isEmpty { Text(key).font(.title2.serif()) }
+                if !key.isEmpty { Text(key).font(.system(.title2, design: .serif)) }
                 LazyVGrid(columns: grid ? [GridItem(.adaptive(minimum: 155), spacing: 12)] : [GridItem(.flexible())], spacing: 12) {
                     ForEach(grouped[key] ?? []) { lot in
                         lotTile(lot, library: library)
@@ -317,7 +317,7 @@ struct LotView: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Inventory ledger").font(.title2.serif())
+                    Text("Inventory ledger").font(.system(.title2, design: .serif))
                     ForEach(inventory.entries.filter { $0.lotID == id }.reversed()) { entry in
                         LabeledContent(entry.action.rawValue.capitalized,
                                        value: "\(entry.grams.formatted()) g · \(entry.date.formatted(date: .abbreviated, time: .omitted))")

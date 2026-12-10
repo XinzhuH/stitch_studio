@@ -25,7 +25,7 @@ struct StudioPage<Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                Text(title).font(.largeTitle.weight(.medium).serif()).accessibilityAddTraits(.isHeader)
+                Text(title).font(.system(.largeTitle, design: .serif, weight: .medium)).accessibilityAddTraits(.isHeader)
                 content
             }
             .frame(maxWidth: 760, alignment: .leading)
@@ -39,9 +39,6 @@ struct StudioPage<Content: View>: View {
     }
 }
 
-extension Font {
-    func serif() -> Font { self.design(.serif) }
-}
 struct StudioTile: View {
     var title: String
     var detail: String

@@ -111,7 +111,7 @@ struct ProjectView: View {
                 }
                 if let current = project.sections.first(where: { $0.id == project.sectionID }) ?? project.sections.first {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(current.name).font(.title2.serif())
+                        Text(current.name).font(.system(.title2, design: .serif))
                         if let target = current.expectedRows { Text("\(target) planned rows") }
                         if !current.notes.isEmpty { Text(current.notes) }
                         if project.status.editable {
@@ -149,7 +149,7 @@ struct ProjectView: View {
 
     private func sectionList(_ project: Project) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Sections").font(.title2.serif())
+            Text("Sections").font(.system(.title2, design: .serif))
             Text("\(project.sections.filter(\.done).count) of \(project.sections.count) sections marked complete")
                 .font(.subheadline).foregroundStyle(StudioStyle.muted)
             ForEach(project.sections) { section in
@@ -170,7 +170,7 @@ struct ProjectView: View {
     }
     private func yarnList(_ project: Project) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Project yarn").font(.title2.serif())
+            Text("Project yarn").font(.system(.title2, design: .serif))
             ForEach(project.lotIDs, id: \.self) { lot in
                 let reserved = store.library.inventory.reservations.first { $0.projectID == id && $0.lotID == lot }?.grams ?? 0
                 LabeledContent(store.library.label(lot), value: "\(reserved.formatted()) g reserved")

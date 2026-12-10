@@ -51,7 +51,7 @@ struct SwatchDetail: View {
         let span = imperial ? 10.16 : 10
         let number = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
         return VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.title2.serif())
+            Text(label).font(.system(.title2, design: .serif))
             if let gauge {
                 Text("\((gauge.stitchesPerCM * span).formatted(number)) stitches · \((gauge.rowsPerCM * span).formatted(number)) rows per \(imperial ? "4 in" : "10 cm")")
             }
@@ -245,7 +245,7 @@ struct FinishedDetail: View {
             if let pattern = item.patternTitle { Text(pattern) }
             if let sizing = item.sizing { SizingSummary(result: sizing) }
             VStack(alignment: .leading, spacing: 10) {
-                Text("Yarn used").font(.title2.serif())
+                Text("Yarn used").font(.system(.title2, design: .serif))
                 if item.materials.isEmpty { Text("No yarn consumption was recorded.") }
                 ForEach(item.materials) { material in
                     LabeledContent(material.name, value: "\(material.grams.formatted()) g")
@@ -256,7 +256,7 @@ struct FinishedDetail: View {
                 }
             }
             VStack(alignment: .leading, spacing: 10) {
-                Text("Care instructions").font(.title2.serif())
+                Text("Care instructions").font(.system(.title2, design: .serif))
                 let profile = item.care.profile
                 if let wash = profile.washMethods, !wash.isEmpty {
                     Text(wash.map(\.rawValue).sorted().joined(separator: " or "))

@@ -79,7 +79,7 @@ struct SizingSummary: View {
         let unit = imperial ? "in" : "cm"
         let style = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
         VStack(alignment: .leading, spacing: 8) {
-            Text("\(result.stitches) stitches · \(result.rows) rows").font(.title2.serif())
+            Text("\(result.stitches) stitches · \(result.rows) rows").font(.system(.title2, design: .serif))
             Text(result.basis.rawValue)
             Text("Estimated size \((result.widthCM / factor).formatted(style)) × \((result.heightCM / factor).formatted(style)) \(unit)")
             Text("Target difference \((result.widthErrorCM / factor).formatted(style)) × \((result.heightErrorCM / factor).formatted(style)) \(unit)")
