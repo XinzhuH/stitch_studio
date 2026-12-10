@@ -2,6 +2,10 @@
 
 原生 iOS 18 编织工作室。默认打开空白个人资料库。Settings → Use sample workspace 可进入独立的临时示例库。
 
+## 网页版
+
+无需 Xcode。网页版支持本地库存、图样、项目和计数、尺码及备份，可部署到 HTTPS 静态站点。详见 [Web/README.md](Web/README.md)。
+
 ## 安装和运行
 
 1. 在 Mac 上使用 Xcode 16 或更新版本打开 StitchStudio.xcodeproj。

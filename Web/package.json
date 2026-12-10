@@ -1,0 +1,1 @@
+{"name":"stitch-studio-web","type":"module","private":true,"scripts":{"test":"node --test domain.test.js"}}

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f5ef">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Stitch Studio · 编织工作室</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.png">
+<link rel="apple-touch-icon" href="./icon.png">
+<link rel="stylesheet" href="./studio.css">
+<script type="module" src="./studio.js"></script>
+</head>
+<body>
+<div class="app">
+  <aside class="rail">
+    <a class="wordmark" href="#studio"><span class="brandmark" aria-hidden="true">✳</span><span>Stitch Studio<small>编织工作室</small></span></a>
+    <nav id="nav" aria-label="主导航"></nav>
+    <div class="rail-foot"><button class="quiet" data-action="settings"><span aria-hidden="true">⚙</span> 设置与备份</button></div>
+  </aside>
+  <main id="content" tabindex="-1"><p class="loading">正在打开工作室…</p></main>
+</div>
+<dialog id="dialog"><form id="form"><header><div><p class="eyebrow">STITCH STUDIO</p><h2 id="dialog-title"></h2></div><button type="button" class="icon-button" data-action="close" aria-label="关闭">×</button></header><div id="fields"></div><p id="form-error" role="alert"></p><footer id="dialog-actions"></footer></form></dialog>
+<p id="toast" role="status" aria-live="polite"></p>
+<noscript>请启用 JavaScript 后打开 Stitch Studio。</noscript>
+</body>
+</html>
