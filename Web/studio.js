@@ -20,7 +20,7 @@ const tile = (symbol, name, destination, action = '') => {
   const inside = '<span aria-hidden="true">' + symbol + '</span><strong>' + esc(name) + '</strong><span aria-hidden="true">›</span>';
   return action ? '<button type="button" class="tile card" data-action="' + action + '">' + inside + '</button>' : '<a class="tile card" href="#' + destination + '">' + inside + '</a>';
 };
-const top = (title, actions = '', label = 'STITCH STUDIO') => '<header class="top"><div><p class="eyebrow">' + label + '</p><h1>' + esc(title) + '</h1></div><div class="actions">' + actions + '</div></header>';
+const top = (title, actions = '') => '<header class="top"><h1>' + esc(title) + '</h1><div class="actions">' + actions + '</div></header>';
 const section = (title, inside, action = '') => '<section class="section"><div class="section-title"><h2>' + esc(title) + '</h2>' + action + '</div>' + inside + '</section>';
 const empty = (title, text, action = '') => '<div class="empty"><h3>' + esc(title) + '</h3><p>' + esc(text) + '</p>' + action + '</div>';
 const row = (title, sub, actions = '') => '<div class="row"><div><strong>' + esc(title) + '</strong><p class="muted">' + esc(sub) + '</p></div><div class="actions">' + actions + '</div></div>';
@@ -134,12 +134,10 @@ function render() {
 function dashboard() {
   const active = state.projects.filter(project => !project.completed);
   return top('编织工作室', btn('＋ 快速添加','quick','', 'primary')) +
-    '<section class="hero"><div><h2>接着织下去</h2><p>从毛线、样片到成品，随手记录每一行。</p>' +
-    (active.length ? link('继续 ' + active[0].name,'projects/' + active[0].id) : btn('开始新项目','project-edit')) +
-    '</div></section><div class="stats">' +
+    '<div class="stats">' +
     [[state.yarn.length,'批毛线'],[state.patterns.length,'份图样'],[active.length,'项目进行中'],[state.finished.length,'件成品']]
       .map(([value,label]) => '<div class="stat"><strong>' + value + '</strong><small>' + label + '</small></div>').join('') + '</div>' +
-    section('正在编织', active.length ? '<div class="grid">' + active.map(projectCard).join('') + '</div>' : empty('还没有进行中的项目','创建一个项目，关联图样、库存或样片。', demo ? '' : btn('体验示例项目','demo')), link('全部项目','projects')) +
+    section('正在编织', active.length ? '<div class="grid">' + active.map(projectCard).join('') + '</div>' : empty('还没有进行中的项目','', '<div class="actions">' + btn('新建项目','project-edit','','primary') + (demo ? '' : btn('体验示例项目','demo')) + '</div>'), link('全部项目','projects')) +
     section('快捷工具','<div class="grid">' + tile('＋','行计数','tools/counter') + tile('↔','Gauge 与尺码','tools/size') + tile('≋','用线换算','tools/yarn') + '</div>') +
     section('资料库','<div class="grid">' + tile('▧','样片库','swatches') + tile('✓','成品与洗护','finished') + tile('⚙','设置与备份','settings') + '</div>');
 }
@@ -513,7 +511,6 @@ function importData() {
 }
 const handlers = {
   close: () => dialog.close(),
-  settings: () => { location.hash = 'settings'; },
   quick: () => open('快速添加','<div class="grid two">' + tile('◈','添加毛线','','lot-edit') +
     tile('▤','导入图样','','pattern-edit') + tile('▣','新建项目','','project-edit') + tile('▧','添加样片','','swatch-edit') + '</div>'),
   demo: async () => {
