@@ -7,3 +7,4 @@ xcuserdata/
 Web/__pycache__/
 Web/yarn-sources.local.json
 Web/.env
+Web/colorway-sources.local.json

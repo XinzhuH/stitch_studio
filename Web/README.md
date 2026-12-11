@@ -30,6 +30,8 @@ localhost 指打开网页的设备。从 Mac 上运行时，只有该 Mac 可以
 
 从仓库根目录启动 `python3 Web/serve.py --open`。库存 → 搜索毛线会显示本机启用的数据源。不配置时仍可本地搜索和手动录入。
 
+在 `Web/.env` 中设置 `OPENAI_API_KEY` 后，商品名称查询默认使用 OpenAI Web Search，搜索时会向 OpenAI 发送查询词，选取并自动填写时会发送所选商品页网址，两步均可能产生 API 费用。默认模型是 `gpt-5.4-mini`，可用 `STITCH_OPENAI_WEB_MODEL` 指定其他支持 Web Search 的模型。选取结果后可以按可点击的商品页引用核对预填规格。色号和图片仍通过已接入的目录或获准读取的商品页提供。要继续使用 Brave 作为商品发现服务，可只配置 Brave 密钥。
+
 如果已有 Brave 密钥，在仓库下创建 `Web/.env`，写入 `BRAVE_SEARCH_API_KEY=你的密钥`。启动器会自动读取该文件，系统环境变量优先。Windows 可在 PowerShell 执行：
 
     Copy-Item Web/.env.example Web/.env
@@ -39,6 +41,25 @@ localhost 指打开网页的设备。从 Mac 上运行时，只有该 Mac 可以
 保存时确认文件名是 `.env`。此文件已被 Git 忽略，网页服务不会对外提供它。修改后按 Ctrl+C 停止服务，再重新启动。
 
 仅配置 Brave 即可搜索已知品牌官网的商品链接。点击“打开官网”可直接看当时的规格、配色和价格。需要在工作室内自动填入规格时，再按实际许可配置商品路径。
+
+搜索同时查询已启用的本机来源和设置中的自定义 HTTPS 服务。品牌和商品名一致时，结果显示在同一张卡片，仍可分别打开各来源的资料。选定资料后可核对预填规格，选择色号并预览其对应图片。保存时记录所选色号的图片链接，库存优先显示用户上传的批次照片。商品主图仅用于预览。
+
+配置 Ravelry 后，库存搜索会在输入时先显示本地库存，然后查询 Ravelry。选择商品才读取规格及色号。可按名称或色号筛选，给多个色号分别填写重量和染批，也可以添加手动批次及上传照片。Ravelry 的商品照片不用于配色。Malabrigo 的已有色卡接入会异步匹配产品和色号，其他来源按下方许可配置。品牌覆盖和测试数据见 [Ravelry API 调研](../docs/RAVELRY_API.md)。
+
+### 接入获准使用的色卡目录
+
+将 `STITCH_COLORWAY_SOURCES=Web/colorway-sources.local.json` 加到 `Web/.env`，并创建本地 JSON 数组。每项映射对应一个经核实的 Ravelry 商品。请保存允许自动读取和展示图片的书面依据，在 `permission` 填入可追踪的引用。完整字段如下。
+
+| 字段 | 含义 |
+| --- | --- |
+| `ravelryId`, `ravelryPermalink` | 已确认对应的 Ravelry 数字 ID 和页面短名。适配器检查两者。 |
+| `provider`, `productKey`, `productUrl` | `shopify` 使用官方商品的 handle 和商品页。服务从同一路径请求一次 `.js`。`structured` 使用供应商产品 ID 和目录出处。 |
+| `imageHosts`, `permission` | 获准展示的图片域名数组和许可引用。图片由浏览器通过原始 HTTPS 链接展示。 |
+| `colorOption`, `skuIsColorCode` | Shopify 的颜色选项名称。只有供应商已确认 SKU 是色号时，才设 `skuIsColorCode: true`。适配器使用变体专属图片。达到 Shopify 的 250 变体上限时，请使用完整的结构化目录。 |
+| `catalogUrl`, `apiTokenEnv` | 结构化目录的授权 HTTPS URL。响应格式为 `{"productId":"供应商商品ID","complete":true,"colorways":[{"name":"…","code":"…","image":"https://…"}]}`。可将 `apiTokenEnv` 指向本地的 `STITCH_COLORWAY_TOKEN_...` Bearer 环境变量。 |
+| `numericCodePrefix`, `aliases` | 可选。经核实共享数值色号时，填写品牌大写前缀，空字符串表示只按纯数字调和前导零。经核实的别名以 Ravelry 色号 ID 为键，每项包括供应商 `code` 和 `evidence`。 |
+
+参数 `STITCH_YARN_SOURCES` 继续用于已有的授权商品页读取。目录映射和密钥文件仅保存在本机。
 
 | 数据源 | 启用方式 | 实际行为 |
 | --- | --- | --- |

@@ -1,5 +1,5 @@
 import {blank, example, id, today, counter, stock, reserved, available, netUsed, post, reserve, step, size, gauge, finish, validate, check, migrate, catalogLot, archiveLot, removeLot, measurement, shaping, units} from './domain.js';
-import {HTTPSYarnProvider,LocalYarnProvider,searchEndpoint} from './search.js';
+import {HTTPSYarnProvider,LocalYarnProvider,searchEndpoint,groupYarnResults,imageLink,colorwayImage} from './search.js';
 
 const nav = document.querySelector('#nav');
 const content = document.querySelector('#content');
@@ -11,19 +11,19 @@ const pages = [['studio','⌂','工作室'],['stash','◈','库存'],['patterns'
 let db, state, snapshotVersion, demo = false, saving = false, submit, toastTimer;
 let filter = '', stockFilter = 'all', sizingDraft, sizingResult;
 let lotGroup = '', lotLayout = 'grid', lotFilters = {}, candidates = [], searchRun, gatewayStatus;
+let searchDelay, productRun;
 const localYarn = new LocalYarnProvider();
-const sourceNames = {manufacturer:'品牌官网',retailer:'授权零售商',ravelry:'Ravelry'};
+const sourceNames = {manufacturer:'品牌官网',retailer:'授权零售商',ravelry:'Ravelry',web_search:'网页匹配'};
 const evidenceNames = {name:'产品名称',brand:'品牌',fiber:'成分',grams:'每团重量',meters:'每团长度',weight:'粗细',price:'商品标价'};
 function localSearchReady() {
-  return !!(gatewayStatus?.brave || gatewayStatus?.ravelry || gatewayStatus?.manufacturers || gatewayStatus?.retailers);
+  return !!(gatewayStatus?.openaiWeb || gatewayStatus?.brave || gatewayStatus?.ravelry || gatewayStatus?.manufacturers || gatewayStatus?.retailers);
 }
 function onlineStatus() {
-  if (prefs().endpoint) return '自定义授权服务';
-  if (gatewayStatus === undefined) return '正在检测本机搜索服务';
-  if (!localSearchReady()) return '在线搜索未配置';
-  return [gatewayStatus.ravelry && 'Ravelry',gatewayStatus.manufacturers && '品牌官网',
-    gatewayStatus.retailers && '授权零售商',gatewayStatus.brave && 'Brave Search',
-    gatewayStatus.ai && 'AI 辅助'].filter(Boolean).join(' · ');
+  return [prefs().endpoint && '自定义授权服务',gatewayStatus?.ravelry && 'Ravelry',gatewayStatus?.manufacturers && '品牌官网',
+    gatewayStatus?.retailers && '授权零售商',!gatewayStatus?.ravelry && gatewayStatus?.openaiWeb && 'OpenAI Web Search',
+    !gatewayStatus?.ravelry && gatewayStatus?.brave && 'Brave Search',
+    gatewayStatus?.ai && 'AI 辅助'].filter(Boolean).join(' · ') ||
+    (gatewayStatus === undefined ? '正在检测本机搜索服务' : '在线搜索未配置');
 }
 
 const statuses = [['planned','计划中'],['swatching','打样中'],['active','编织中'],['hold','暂停'],['blocking','定型中'],['finished','已完成'],['frogged','已拆线'],['archived','已归档']];
@@ -66,6 +66,14 @@ const by = (list, key) => list.find(value => value.id === key);
 const fileField = (label = '照片') => '<label>' + esc(label) + '<input name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>';
 const optionalPhoto = item => item?.photo ? '<label><span><input type="checkbox" name="removePhoto"> 移除当前照片</span></label>' : '';
 const photoMarkup = item => item?.photo ? '<div class="sample-swatch"><img src="' + esc(item.photo) + '" alt=""></div>' : '';
+function yarnImage(image, name) {
+  const url = imageLink(image);
+  return url ? '<div class="sample-swatch"><img src="' + esc(url) + '" alt="' +
+    esc(name) + '" loading="lazy" referrerpolicy="no-referrer"></div>' : '';
+}
+function lotPhoto(lot) {
+  return photoMarkup(lot) || yarnImage(by(state.colors,lot.colorway)?.image,lot.color);
+}
 const kinds = [['购入','购入'],['消耗','消耗'],['丢弃','丢弃'],['赠送','赠送'],['调整','称重调整']];
 function notify(message) { toast.textContent = message; clearTimeout(toastTimer); toastTimer = setTimeout(() => { toast.textContent = ''; }, 4200); }
 function openDB() {
@@ -104,7 +112,7 @@ async function load() {
   snapshotVersion = entry?.revision;
   render();
 }
-async function change(apply) {
+async function change(apply, refresh = true) {
   check(!saving, '正在保存，请稍后再试。');
   saving = true;
   try {
@@ -112,7 +120,7 @@ async function change(apply) {
     await apply(next);
     snapshotVersion = await persist(workspace(), next, snapshotVersion);
     state = next;
-    render();
+    if (refresh) render();
   } finally { saving = false; }
 }
 function open(title, fields, action, saveLabel = '保存') {
@@ -243,7 +251,7 @@ function lotList(list) {
         (availableLength(lot) != null ? ' · ' + num(availableLength(lot)) + ' m' : '') +
         (reserved(state,lot.id) ? ' · 预留 ' + num(reserved(state,lot.id)) + ' g' : '');
       if (lotLayout === 'list') return row(lot.name,[lot.brand,lot.color,text].filter(Boolean).join(' · '),link('查看','stash/' + lot.id));
-      return '<article class="card">' + photoMarkup(lot) +
+      return '<article class="card">' + lotPhoto(lot) +
         (lot.color ? '<span class="tag">' + esc([lot.color,lot.colorCode].filter(Boolean).join(' · ')) + '</span>' : '') +
         '<h3>' + esc(lot.name) + '</h3><p>' + esc([lot.brand,lot.weight,lot.fiber].filter(Boolean).join(' · ')) +
         '</p><p>' + esc(text) + '</p><div class="actions">' + link('查看库存','stash/' + lot.id) + '</div></article>';
@@ -261,73 +269,118 @@ function lotFilter() {
     '</div>' + btn('清除筛选','lot-filter-clear'),fields => { lotFilters = Object.fromEntries(fields); render(); },'应用');
 }
 function searchCards(found, online) {
-  return found.map((item,index) => '<article class="card"><h3>' + esc(item.name) + '</h3><p>' +
-    esc([item.brand,item.weight,item.skein && item.skein + ' g',item.meters && item.meters + ' m'].filter(Boolean).join(' · ')) +
-    '</p>' + (item.kind ? '<p class="muted">' + esc(sourceNames[item.kind] ?? item.kind) +
-      (item.linkOnly ? ' · 直接查看官方页' : item.discovery ? ' · 可读取商品规格' : '') + '</p>' : '') + '<div class="actions">' + (item.source ? '<a class="btn" href="' + esc(safeLink(item.source)) + '" target="_blank" rel="noopener noreferrer">' + (item.linkOnly ? '打开官网' : '来源') + '</a>' : '') +
-    (item.linkOnly ? btn('手动录入','yarn-link-add',String(index)) :
-      btn(item.discovery ? '读取产品资料' : '使用此产品',online ? 'yarn-candidate' : 'catalog-candidate',online ? String(index) : item.id,'primary')) +
-    (online && item.aiAvailable ? btn('AI 辅助读取','yarn-ai',String(index)) : '') + '</div></article>').join('');
+  const groups = online ? groupYarnResults(found) : found.map(item => [{item}]);
+  return groups.map(group => {
+    const {item: first} = group[0];
+    return '<article class="card">' + yarnImage(first.image,first.name) + '<h3>' + esc(first.name) + '</h3>' +
+      (first.brand ? '<p>' + esc(first.brand) + '</p>' : '') + group.map(({item,index}) => {
+        const specs = [item.weight,item.skein && item.skein + ' g',item.meters && item.meters + ' m'];
+        const label = online ? item.provider === 'remote' ? '自定义授权服务' : sourceNames[item.kind] ?? item.kind : '';
+        return '<p class="muted">' + esc([label,...specs].filter(Boolean).join(' · ')) + '</p><div class="actions">' +
+          (item.source ? '<a class="btn" href="' + esc(safeLink(item.source)) + '" target="_blank" rel="noopener noreferrer">' + (item.kind === 'web_search' ? '打开来源网页' : item.linkOnly ? '打开官网' : '来源') + '</a>' : '') +
+          (item.webLookup ? btn('选取并自动填写','yarn-candidate',String(index),'primary') :
+            item.linkOnly ? btn('手动录入','yarn-link-add',String(index)) :
+            btn('选择颜色并录入',online ? 'yarn-candidate' : 'catalog-candidate',online ? String(index) : item.id,'primary')) +
+          (online && item.aiAvailable ? btn('AI 辅助读取','yarn-ai',String(index)) : '') + '</div>';
+      }).join('') + '</article>';
+  }).join('');
 }
 function safeLink(input) {
   try { return urlValue(input); } catch { return ''; }
 }
 function yarnSearch() {
   return top('搜索毛线',link('库存','stash') + btn('手动添加','lot-edit')) +
-    '<form id="search-yarn-form" class="filters">' + field('品牌、产品、色号或网址','query','','required maxlength="1500"') +
+    '<form id="search-yarn-form" class="filters">' + field('品牌、产品、色号或网址','query','','type="search" required maxlength="1500"') +
     '<button class="btn primary">搜索</button></form>' +
     '<p class="muted panel-heading" data-online-status>' + esc(onlineStatus()) + '</p>' +
     '<div id="yarn-search-results" aria-live="polite"></div>';
 }
-async function searchYarn(target,data) {
-  const query = value(data,'query');
-  const normalized = query.toLowerCase();
-  const local = state.products.filter(product => [product.name,product.brand,product.source,
-    ...state.colors.filter(color => color.product === product.id).flatMap(color => [color.name,color.code])].join(' ').toLowerCase().includes(normalized));
+function searchYarn(target, immediate = false) {
+  const query = target.elements.query.value.trim();
+  const normalized = query.normalize('NFKC').toLowerCase().split(/\s+/);
+  const started = performance.now();
+  const local = state.products.filter(product => {
+    const text = [product.name,product.brand,product.source,
+      ...state.colors.filter(color => color.product === product.id).flatMap(color => [color.name,color.code])]
+      .join(' ').normalize('NFKC').toLowerCase();
+    return normalized.every(word => text.includes(word));
+  });
+  clearTimeout(searchDelay);
   searchRun?.abort();
+  productRun?.abort();
   const controller = new AbortController();
   searchRun = controller;
   candidates = [];
   const results = document.querySelector('#yarn-search-results');
-  results.innerHTML = section('本地产品',local.length ? '<div class="grid">' + searchCards(local,false) + '</div>' : '<p>无匹配产品</p>');
-  if (!prefs().endpoint && !localSearchReady()) return;
-  const button = target.querySelector('button');
-  button.disabled = true;
-  const timer = setTimeout(() => controller.abort(),21000);
+  results.innerHTML = query ? section('本地产品',local.length ? '<div class="grid">' + searchCards(local,false) + '</div>' : '<p>无匹配产品</p>') : '';
+  if (!query) return;
+  performance.measure('stitch-yarn-local-results',{start:started,end:performance.now()});
+  const url = /^https?:\/\//i.test(query);
+  const primary = gatewayStatus?.ravelry && !url;
+  if (!immediate && (!primary || query.length < 3)) return;
+  if (!primary && !prefs().endpoint && !localSearchReady()) return;
+  const load = () => loadYarnResults(query,results,controller,primary,started);
+  if (immediate) void load();
+  else searchDelay = setTimeout(load,350);
+}
+
+async function loadYarnResults(query,results,controller,primary,started) {
+  if (!results.isConnected || controller.signal.aborted) return;
+  const status = document.createElement('p');
+  status.setAttribute('role','status');
+  status.textContent = '正在搜索毛线…';
+  results.append(status);
+  const timer = setTimeout(() => controller.abort(),primary ? 18000 : 32000);
   try {
-    const remote = prefs().endpoint;
-    const response = remote ? {results:await new HTTPSYarnProvider(remote).search(query,controller.signal),warnings:[]} :
-      await localYarn.search(query,controller.signal);
-    const found = response.results;
-    if (!results.isConnected || controller.signal.aborted) return;
+    const endpoint = prefs().endpoint;
+    const searches = [];
+    if (localSearchReady()) searches.push(localYarn.search(query,controller.signal,primary)
+      .then(response => ({...response,results:response.results.map(item => ({...item,provider:'local'}))})));
+    if (endpoint && !primary) searches.push(new HTTPSYarnProvider(endpoint).search(query,controller.signal)
+      .then(items => ({results:items.map(item => ({...item,provider:'remote',endpoint})),warnings:[]})));
+    const responses = await Promise.allSettled(searches);
+    if (!results.isConnected || searchRun !== controller) return;
+    const found = responses.flatMap(response => response.status === 'fulfilled' ? response.value.results : []);
+    const warnings = responses.flatMap(response => response.status === 'fulfilled' ? response.value.warnings :
+      [controller.signal.aborted ? '部分在线请求超时，请重试。' : response.reason.message]);
     candidates = found;
-    for (const warning of response.warnings) results.insertAdjacentHTML('beforeend','<p role="status">' + esc(warning) + '</p>');
+    for (const warning of new Set(warnings)) results.insertAdjacentHTML('beforeend','<p role="status">' + esc(warning) + '</p>');
     results.insertAdjacentHTML('beforeend',section('在线结果',found.length ?
       '<div class="grid">' + searchCards(found,true) + '</div>' : '<p>无匹配产品</p>'));
+    performance.measure('stitch-yarn-input-to-results',{start:started,end:performance.now()});
   } catch (failure) {
     if (results.isConnected && searchRun === controller) {
       results.insertAdjacentHTML('beforeend',section('在线搜索','<p role="alert">' +
         esc(controller.signal.aborted ? '请求超时，请重试。' : failure.message) + '</p>'));
     }
-  } finally { clearTimeout(timer); button.disabled = false; }
+  } finally { clearTimeout(timer); status.remove(); }
 }
 async function useCandidate(key, ai = false) {
   const current = candidates[Number(key)];
   if (!current) return;
   let details = current;
-  const remote = prefs().endpoint;
+  const search = searchRun;
+  const started = performance.now();
+  productRun?.abort();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(),23000);
+  productRun = controller;
+  const timer = setTimeout(() => controller.abort(),current.webLookup ? 32000 : 23000);
   try {
-    details = remote ? await new HTTPSYarnProvider(remote).fetchProduct(current.id,controller.signal) :
+    details = current.provider === 'remote' ? await new HTTPSYarnProvider(current.endpoint).fetchProduct(current.id,controller.signal) :
       await localYarn.fetchProduct(current.id,controller.signal,ai);
   } catch (failure) {
-    if (current.discovery) { notify(failure.message); return; }
+    if (searchRun !== search || productRun !== controller || route()[0] !== 'yarn-search') return;
+    if (current.discovery) {
+      notify(failure.message);
+      lotEdit(null,{name:current.webLookup ? current.name : '',source:current.source});
+      return;
+    }
     notify('详细资料暂不可用，保留当前候选供核对。');
   } finally { clearTimeout(timer); }
-  if (route()[0] !== 'yarn-search') return;
+  if (searchRun !== search || productRun !== controller || route()[0] !== 'yarn-search') return;
   if (details.warning) notify(details.warning);
   lotEdit(null,{...details,retrievedAt:details.retrievedAt ?? today()});
+  performance.measure('stitch-yarn-selection-to-picker',{start:started,end:performance.now()});
 }
 function confirmYarnAI(key) {
   open('AI 辅助读取','<p>只会发送该授权产品网页的公开文本给 OpenAI。可能产生 API 费用。</p>',
@@ -338,15 +391,19 @@ function lotDetail(lot) {
   if (!lot) return missing('stash');
   const entries = state.ledger.filter(entry => entry.yarn === lot.id).slice().reverse();
   const grams = stock(state,lot.id);
+  const provenance = by(state.colors,lot.colorway)?.imageProvenance;
+  const imageSource = !lot.photo && imageLink(provenance?.source);
   return top(lot.name, btn('编辑','lot-edit',lot.id) + link('库存','stash')) +
-    '<div class="card">' + (lot.photo ? '<div class="sample-swatch"><img src="' + esc(lot.photo) + '" alt=""></div>' : '') +
-    '<p>' + esc([lot.brand,lot.color,lot.fiber,lot.batch && '批号 ' + lot.batch,lot.location].filter(Boolean).join(' · ')) + '</p>' +
+    '<div class="card">' + lotPhoto(lot) +
+    '<p>' + esc([lot.brand,lot.color,lot.colorCode,lot.fiber,lot.batch && '批号 ' + lot.batch,lot.location].filter(Boolean).join(' · ')) + '</p>' +
+    catalogSpecifications(lot) +
     '<h3>' + num(grams) + ' g 实物库存</h3><p>' + num(available(state,lot.id)) + ' g 可用 · ' + num(reserved(state,lot.id)) + ' g 预留' +
     (lengthOf(lot) != null ? ' · ' + num(lengthOf(lot)) + ' m' : lot.meters && lot.skein ? ' · 约 ' + num(grams / lot.skein * lot.meters) + ' m' : '') + '</p>' +
     (lot.notes ? '<p class="notes">' + esc(lot.notes) + '</p>' : '') +
     '<div class="actions">' + (lot.archived ? btn('取消归档','lot-archive',lot.id) : btn('记录库存流水','lot-post',lot.id,'primary') +
     btn('归档','lot-archive',lot.id,'',grams > 1e-8)) + btn('删除批次','lot-delete',lot.id,'danger') +
-    (safeLink(lot.source) ? '<a class="btn" href="' + esc(safeLink(lot.source)) + '" target="_blank" rel="noopener noreferrer">产品来源</a>' : '') + '</div></div>' +
+    (safeLink(lot.source) ? '<a class="btn" href="' + esc(safeLink(lot.source)) + '" target="_blank" rel="noopener noreferrer">产品来源</a>' : '') +
+    (imageSource ? '<a class="btn" href="' + esc(imageSource) + '" target="_blank" rel="noopener noreferrer">色号图片来源</a>' : '') + '</div></div>' +
     section('库存流水','<div class="card">' + entries.map(entry => row(entry.kind, [date(entry.at),by(state.projects,entry.project)?.name,entry.meters == null ? '' : num(entry.meters) + ' m'].filter(Boolean).join(' · '), '<strong>' + (entry.delta > 0 ? '+' : '') + num(entry.delta) + ' g</strong>')).join('') + '</div>');
 }
 function patterns() {
@@ -691,11 +748,26 @@ function missing(destination) { return top('记录不可用') + empty('找不到
 
 const value = (fields, key) => String(fields.get(key) ?? '').trim();
 const numeric = (fields, key) => value(fields,key) === '' ? undefined : Number(value(fields,key));
+const variantLabel = color => [color.name,color.code].filter(Boolean).join(' · ');
+function catalogSpecifications(input) {
+  const range = (minimum,maximum) => minimum && maximum && minimum !== maximum ? minimum + '–' + maximum :
+    minimum && maximum ? String(minimum) : minimum ? '最低 ' + minimum : maximum ? '最高 ' + maximum : '';
+  const gauge = range(input?.gauge?.min,input?.gauge?.max);
+  const needle = range(input?.tools?.needleMin,input?.tools?.needleMax);
+  const hook = range(input?.tools?.hookMin,input?.tools?.hookMax);
+  const specs = [input?.yardage && input.yardage + ' yd',gauge && '密度 ' + gauge +
+    (input.gauge.divisor ? ' 针 / ' + input.gauge.divisor + ' 英寸' : ' 针'),
+    needle && '棒针 ' + needle + ' mm',hook && '钩针 ' + hook + ' mm'].filter(Boolean);
+  return specs.length ? '<p class="muted">' + esc(specs.join(' · ')) + '</p>' : '';
+}
+
 function lotEdit(lot, seed) {
   const input = lot ?? seed;
   const care = input?.care ?? {};
   const product = by(state.products,input?.product);
-  const variant = input?.colorways;
+  const variants = input?.colorways ?? [];
+  const multi = !lot && (input?.kind === 'ravelry' || variants.length > 0);
+  let picker;
   const initialFiber = input?.fibers?.length ? input.fibers : input?.fiber ? [{name:input.fiber}] : [];
   const fibers = initialFiber.length ? initialFiber : [{}];
   open(lot ? '编辑毛线' : '添加毛线',
@@ -703,38 +775,48 @@ function lotEdit(lot, seed) {
     (!lot && !seed && state.products.length ? select('复用产品','existingProduct',[['','新产品'],...state.products.map(item => [item.id,[item.brand,item.name].filter(Boolean).join(' · ')])]) : '') +
     field('毛线名称','name',input?.name,'required maxlength="120"') + '<div class="fields-grid">' +
     field('品牌','brand',input?.brand) + field('毛线粗细','weight',input?.weight,'list="weight-categories"') +
-    field('颜色','color',input?.color) + field('色号','colorCode',input?.colorCode) +
-    field('染批','batch',lot?.batch) + field('存放位置','location',lot?.location) +
+    (multi ? '' : field('颜色','color',input?.color) + field('色号','colorCode',input?.colorCode) + field('染批','batch',lot?.batch)) +
+    field('存放位置','location',lot?.location) +
     number('每团重量 (g)','skein',input?.skein,'min=".01" step="any"') +
     number('每团长度 (m)','meters',input?.meters,'min=".01" step="any"') + '</div>' +
     '<datalist id="weight-categories">' + ['Lace','Fingering','Sport','DK','Worsted','Aran','Bulky','Super Bulky'].map(value => opt(value,value)).join('') + '</datalist>' +
-    (variant?.length ? select('官方配色','variant',[['','手动填写'],...variant.map((color,index) => [String(index),[color.name,color.code].filter(Boolean).join(' · ')])]) : '') +
-    '<div id="variant-preview">' + variantPreview(input?.price,null) + '</div>' +
+    catalogSpecifications(input) +
+    (multi ? '<section id="colorway-picker"><h3>选择颜色</h3>' +
+      (variants.length ? field('搜索颜色或色号','variantFilter','','type="search" autocomplete="off"') +
+        '<div class="colorway-grid" aria-label="可选色号"></div><p data-no-colorways class="muted" hidden>无匹配色号。</p>' :
+        '<p class="muted">暂无目录色号。</p>') +
+      '<p class="muted" data-colorway-status role="status"></p>' +
+      '<button type="button" class="btn" data-add-manual-color>＋ 手动填写颜色</button>' +
+      '<div class="colorway-lots"></div></section>' : '<div id="variant-preview">' + variantPreview(input,null) + '</div>') +
     select('超洗处理','superwash',[['','未知'],['yes','Superwash'],['no','非超洗']],input?.superwash == null ? '' : input.superwash ? 'yes' : 'no') +
     field('产品来源网址','productSource',input?.source,'type="url"') + productEvidence(input) +
     (input?.warning ? '<p class="muted panel-heading" role="status">' + esc(input.warning) + '</p>' : '') +
     (input?.kind ? candidateDifferences(input) : '') +
     '<div id="fiber-fields">' + fibers.map((fiber,index) => fiberFields(fiber,index)).join('') + '</div>' +
     btn('＋ 添加纤维','fiber-add') +
-    (lot ? '' : number('购入总重量 (g)','initial','','min=".01" step="any" required')) +
-    fileField('批次照片') + optionalPhoto(lot) + notes(lot?.notes) +
+    (lot || multi ? '' : number('购入总重量 (g)','initial','','min=".01" step="any" required')) +
+    (multi ? '' : fileField('批次照片') + optionalPhoto(lot)) + notes(lot?.notes) +
     '<h3 class="panel-heading">标签洗护</h3>' + careFields(care), async fields => {
-      const photo = await safeFile(fields.get('photo'),'image',3*1024*1024);
+      const selections = multi ? await readColorwayLots(fields,variants) : [{
+        color:value(fields,'color'),colorCode:value(fields,'colorCode'),batch:value(fields,'batch'),
+        grams:numeric(fields,'initial'),photo:await safeFile(fields.get('photo'),'image',3*1024*1024)
+      }];
+      const pendingImages = new Map();
+      const purchaseWorkspace = workspace();
       await change(next => {
-        const record = lot ? by(next.yarn,lot.id) : {id:id()};
         const name = value(fields,'name');
         check(name,'请输入毛线名称。');
         const structuredFibers = [...fields.keys()].filter(key => key.startsWith('fiber-')).map(key =>
           ({name:value(fields,key),percent:numeric(fields,'percent-' + key.slice(6))})).filter(item => item.name || item.percent != null);
         check(structuredFibers.every(item => item.name && (item.percent == null || item.percent > 0 && item.percent <= 100)) &&
           structuredFibers.reduce((sum,item) => sum + (item.percent ?? 0),0) <= 100.00001, '检查成分名称及百分比。');
-        const color = variant && value(fields,'variant') ? variant[Number(value(fields,'variant'))] : null;
         const specs = {name,brand:value(fields,'brand'),weight:value(fields,'weight'),
-          color:color?.name ?? value(fields,'color'),colorCode:color?.code ?? value(fields,'colorCode'),batch:value(fields,'batch'),
           location:value(fields,'location'),fiber:structuredFibers.map(item => (item.percent == null ? '' : item.percent + '% ') + item.name).join(' · '),
           fibers:structuredFibers,notes:value(fields,'notes'),skein:numeric(fields,'skein'),meters:numeric(fields,'meters'),
           superwash:triValue(fields,'superwash'),source:urlValue(value(fields,'productSource')),retrievedAt:input?.retrievedAt,
-          kind:input?.kind,evidence:input?.evidence,
+          kind:input?.kind,evidence:input?.evidence,gauge:input?.gauge,tools:input?.tools,yardage:input?.yardage,
+          catalogId:input?.source === value(fields,'productSource') ?
+            input.catalogId || (/^ravelry:[1-9][0-9]*$/.test(input.id) ? input.id : undefined) : undefined,
           care:readCare(fields)};
         if (input?.evidence) {
           const matches = {'name':specs.name === input.name,'brand':specs.brand === input.brand,'fiber':specs.fiber === input.fiber,
@@ -742,42 +824,205 @@ function lotEdit(lot, seed) {
           specs.evidence = specs.source === input.source ? Object.fromEntries(Object.entries(input.evidence)
             .filter(([key]) => matches[key])) : {};
         }
-        const productID = product?.id || value(fields,'existingProduct');
+        const productID = product?.id || value(fields,'existingProduct') ||
+          (specs.catalogId && next.products.find(item => item.catalogId === specs.catalogId)?.id);
         if (!lot && !productID) {
           const match = next.products.find(item => item.name?.toLowerCase() === specs.name.toLowerCase() &&
-            item.brand?.toLowerCase() === specs.brand.toLowerCase());
+            item.brand?.toLowerCase() === specs.brand.toLowerCase() &&
+            (!item.catalogId || !specs.catalogId || item.catalogId === specs.catalogId));
           if (match) {
             const conflicting = ['skein','meters','weight','superwash'].some(key => specs[key] !== '' &&
               specs[key] != null && match[key] !== '' && match[key] != null && specs[key] !== match[key]);
             check(!conflicting,'已存在同名产品且规格不同。请复用已有产品，或先在该产品的批次编辑规格。');
+            if (specs.source && (!match.source || match.source === specs.source)) {
+              const fields = {skein:'grams',meters:'meters',weight:'weight',fiber:'fiber'};
+              for (const [field,evidenceKey] of Object.entries(fields)) {
+                if ((match[field] == null || match[field] === '') && specs.evidence?.[evidenceKey]) {
+                  match[field] = specs[field];
+                  if (field === 'fiber') match.fibers = specs.fibers;
+                  match.evidence = {...match.evidence,[evidenceKey]:specs.evidence[evidenceKey]};
+                  match.source = specs.source;
+                }
+              }
+            }
           }
         }
-        Object.assign(record,specs,{product:productID || record.product});
-        if (photo || value(fields,'removePhoto')) record.photo = photo ?? undefined;
-        if (!lot) next.yarn.push(record);
-        catalogLot(next,record,{shareEdits:!!lot});
-        if (!lot) post(next,record.id,numeric(fields,'initial'),'购入');
+        for (const {color,colorCode,batch,photo,grams,variant} of selections) {
+          const record = lot ? by(next.yarn,lot.id) : {id:id()};
+          const selectedId = variant?.catalogId || (/^[1-9][0-9]*$/.test(variant?.id) ? variant.id : undefined);
+          Object.assign(record,specs,{color,colorCode,batch,product:productID || record.product,
+            catalogColorId:selectedId && specs.catalogId ? selectedId :
+              lot?.color === color && lot?.colorCode === colorCode ? lot.catalogColorId : undefined});
+          if (photo || value(fields,'removePhoto')) record.photo = photo ?? undefined;
+          if (!lot) next.yarn.push(record);
+          catalogLot(next,record,{shareEdits:!!lot});
+          const savedColor = by(next.colors,record.colorway);
+          if (!savedColor.image) {
+            Object.assign(savedColor,colorwayImage(variant));
+            if (!savedColor.image && selectedId && specs.catalogId) pendingImages.set(savedColor.id,selectedId);
+          }
+          if (!lot) post(next,record.id,grams,'购入');
+        }
       });
+      if (pendingImages.size) picker?.keepImagesFor(pendingImages,purchaseWorkspace);
     });
-  if (variant?.length) form.elements.variant.addEventListener('change',event => {
-    const color = event.target.value !== '' ? variant[Number(event.target.value)] : null;
-    if (color) { form.elements.color.value = color.name; form.elements.colorCode.value = color.code; }
-    form.querySelector('#variant-preview').innerHTML = variantPreview(input?.price,color);
-  });
+  if (multi) picker = setupColorwayPicker(input,variants);
   form.elements.existingProduct?.addEventListener('change', event => {
     const current = by(state.products,event.target.value);
     if (current) lotEdit(null,{...current,product:current.id,colorways:state.colors.filter(item => item.product === current.id)});
   });
 }
-function variantPreview(productPrice,color) {
-  const price = color ? color.price : productPrice;
+
+async function readColorwayLots(fields, variants) {
+  const selections = [];
+  for (const key of fields.keys()) {
+    if (!key.startsWith('selected-colorway-')) continue;
+    const row = key.slice('selected-colorway-'.length);
+    const variant = value(fields,key) ? variants[Number(value(fields,key))] : undefined;
+    const color = variant?.name ?? value(fields,'color-' + row);
+    const colorCode = variant?.code ?? value(fields,'color-code-' + row);
+    const grams = numeric(fields,'amount-' + row);
+    check(Number.isFinite(grams) && grams > 0,'请填写每个批次的购入重量。');
+    const photo = await safeFile(fields.get('photo-' + row),'image',3*1024*1024);
+    selections.push({color,colorCode,grams,photo,batch:value(fields,'batch-' + row),variant});
+  }
+  check(selections.length,'请选择色号或添加手动批次。');
+  return selections;
+}
+
+function setupColorwayPicker(input, variants) {
+  const root = form.querySelector('#colorway-picker');
+  const grid = root.querySelector('.colorway-grid');
+  const lots = root.querySelector('.colorway-lots');
+  const status = root.querySelector('[data-colorway-status]');
+  const selected = new Map();
+  let manual = 0;
+
+  function addRow(key,color,index = '') {
+    const row = document.createElement('section');
+    row.className = 'colorway-lot';
+    row.innerHTML = '<h4>' + esc(color ? variantLabel(color) : '手动批次') + '</h4>' +
+      '<input type="hidden" name="selected-colorway-' + key + '" value="' + esc(index) + '">' +
+      '<div class="fields-grid">' +
+      (color ? '' : field('颜色','color-' + key,input.color) + field('色号','color-code-' + key,input.colorCode)) +
+      number('购入总重量 (g)','amount-' + key,'','min=".01" step="any" required') +
+      field('染批','batch-' + key,'') + '</div>' +
+      '<label>批次照片<input type="file" name="photo-' + key + '" accept="image/*"></label>' +
+      '<button type="button" class="btn" data-remove-colorway>移除批次</button>';
+    row.querySelector('[data-remove-colorway]').addEventListener('click',() => {
+      selected.delete(key);
+      row.remove();
+      const option = grid?.querySelector('[data-variant-index="' + index + '"]');
+      option?.setAttribute('aria-pressed','false');
+      (option && !option.hidden ? option : root.querySelector('[data-add-manual-color]')).focus();
+    });
+    selected.set(key,row);
+    lots.append(row);
+  }
+
+  const addManual = () => addRow('manual-' + manual++,null);
+  root.querySelector('[data-add-manual-color]').addEventListener('click',addManual);
+  if (!grid) { addManual(); return; }
+
+  grid.innerHTML = variants.map((color,index) => '<button type="button" class="colorway-option" aria-pressed="false" data-variant-index="' +
+    index + '"><span class="colorway-picture" aria-hidden="true"></span><span>' + esc(variantLabel(color)) + '</span></button>').join('');
+  const buttons = [...grid.querySelectorAll('[data-variant-index]')];
+  grid.addEventListener('click',event => {
+    const button = event.target.closest('[data-variant-index]');
+    if (!button) return;
+    const index = Number(button.dataset.variantIndex);
+    const row = selected.get(index);
+    if (row) { row.remove(); selected.delete(index); }
+    else addRow(index,variants[index],index);
+    button.setAttribute('aria-pressed',String(!row));
+  });
+  root.querySelector('[name=variantFilter]').addEventListener('input',event => {
+    const query = event.target.value.trim().normalize('NFKC').toLowerCase();
+    buttons.forEach((button,index) => {
+      button.hidden = !variantLabel(variants[index]).normalize('NFKC').toLowerCase().includes(query);
+    });
+    root.querySelector('[data-no-colorways]').hidden = buttons.some(button => !button.hidden);
+  });
+
+  let firstImage = false;
+  const started = performance.now();
+  function showImages() {
+    buttons.forEach((button,index) => {
+      const color = variants[index];
+      const image = imageLink(color.image);
+      const picture = button.querySelector('.colorway-picture');
+      if (!image || picture.firstElementChild) return;
+      const img = document.createElement('img');
+      img.alt = '';
+      img.loading = 'lazy';
+      img.referrerPolicy = 'no-referrer';
+      img.addEventListener('load',() => {
+        if (firstImage) return;
+        firstImage = true;
+        performance.measure('stitch-yarn-first-colorway-image',{start:started,end:performance.now()});
+      });
+      img.addEventListener('error',() => img.remove());
+      img.src = image;
+      picture.append(img);
+    });
+  }
+  showImages();
+  if (!input.imageLookup) return;
+  status.textContent = '正在加载色号图片…';
+  const controller = new AbortController();
+  let saved = false;
+  const cancel = () => { if (!saved) controller.abort(); };
+  const timer = setTimeout(() => controller.abort(),15000);
+  dialog.addEventListener('close',cancel,{once:true});
+  const loaded = localYarn.colorwayImages(input.id,controller.signal).then(images => {
+    if (root.isConnected && dialog.open) {
+      for (const color of variants) Object.assign(color,images.get(color.id));
+      showImages();
+      performance.measure('stitch-yarn-colorway-image-lookup',{start:started,end:performance.now()});
+      status.textContent = images.size ? '' : '暂无可匹配的色号图片。';
+    }
+    return images;
+  }).catch(() => {
+    if (root.isConnected && dialog.open) status.textContent = '色号图片暂不可用，仍可选色并保存。';
+    return new Map();
+  }).finally(() => {
+    clearTimeout(timer);
+    dialog.removeEventListener('close',cancel);
+  });
+  return {
+    keepImagesFor(targets,purchaseWorkspace) {
+      saved = true;
+      loaded.then(async images => {
+        if (!images.size) return;
+        for (let attempt = 0; saving && attempt < 20; attempt++) {
+          await new Promise(resolve => setTimeout(resolve,100));
+        }
+        if (saving || workspace() !== purchaseWorkspace) return;
+        const updates = state.colors.filter(color => !color.image && color.catalogId === targets.get(color.id) &&
+          images.get(color.catalogId)?.image);
+        if (!updates.length) return;
+        await change(next => {
+          for (const update of updates) {
+            const color = by(next.colors,update.id);
+            if (color && !color.image && color.catalogId === update.catalogId) {
+              Object.assign(color,images.get(color.catalogId));
+            }
+          }
+        },route()[0] === 'stash');
+      }).catch(() => {});
+    }
+  };
+}
+function variantPreview(product,color) {
+  const price = color ? color.price : product?.price;
   let display = '';
   if (price) {
     try { display = new Intl.NumberFormat('zh-CN',{style:'currency',currency:price.currency}).format(price.amount); }
     catch { display = price.currency + ' ' + num(price.amount); }
   }
-  return (color?.image ? '<figure class="variant-photo"><img src="' + esc(color.image) + '" alt="' +
-    esc(color.name) + '" referrerpolicy="no-referrer"><figcaption>' + esc([color.name,color.code].filter(Boolean).join(' · ')) + '</figcaption></figure>' : '') +
+  return (color?.image ? yarnImage(color.image,[color.name,color.code].filter(Boolean).join(' · ')) :
+    product?.image ? yarnImage(product.image,'商品主图') + '<p class="muted">商品主图</p>' : '') +
+    (color && !color.image ? '<p class="muted">此色暂无对应图片。</p>' : '') +
     (display ? '<p class="muted panel-heading">' + (color ? '此色标价' : '商品页标价') + ' · ' + esc(display) + '</p>' : '');
 }
 function candidateDifferences(input) {
@@ -1163,10 +1408,17 @@ document.addEventListener('click', async event => {
   catch (failure) { if (dialog.open) error.textContent = failure.message; else notify(failure.message); }
 });
 document.addEventListener('input', event => {
+  if (event.target.form?.id === 'search-yarn-form') {
+    if (!event.isComposing) searchYarn(event.target.form);
+    return;
+  }
   if (event.target.form?.id === 'ruler-form') renderRuler();
   if (event.target.id !== 'search') return;
   filter = event.target.value;
   document.querySelector('#lot-list').innerHTML = lotList(filteredLots());
+});
+document.addEventListener('compositionend',event => {
+  if (event.target.form?.id === 'search-yarn-form') searchYarn(event.target.form);
 });
 document.addEventListener('change', event => {
   if (event.target.id === 'stock-filter') { stockFilter = event.target.value; render(); }
@@ -1180,10 +1432,10 @@ document.addEventListener('change', event => {
 });
 form.addEventListener('submit', async event => {
   event.preventDefault();
-  if (!submit || saving) return;
+  const button = form.querySelector('button[type="submit"]');
+  if (!submit || saving || !button || button.disabled) return;
   error.textContent = '';
   const data = new FormData(form);
-  const button = form.querySelector('button[type="submit"]');
   button.disabled = true;
   try {
     const afterClose = await submit(data);
@@ -1199,7 +1451,7 @@ content.addEventListener('submit', event => {
   if (!['size-form','yarn-form','search-yarn-form','shape-form','ruler-form','mixed-yarn-form','swatch-yarn-form'].includes(target.id)) return;
   event.preventDefault();
   const data = new FormData(target);
-  if (target.id === 'search-yarn-form') { searchYarn(target,data).catch(failure => notify(failure.message)); return; }
+  if (target.id === 'search-yarn-form') { searchYarn(target,true); return; }
   if (target.id === 'mixed-yarn-form') { mixedYarnResult(data); return; }
   if (target.id === 'swatch-yarn-form') { swatchYarnResult(data); return; }
   if (target.id === 'shape-form') { shapeResult(data); return; }
@@ -1243,7 +1495,9 @@ content.addEventListener('submit', event => {
 window.addEventListener('hashchange', () => {
   if (!state) return;
   if (route()[1] !== 'size') { sizingDraft = undefined; sizingResult = undefined; }
+  clearTimeout(searchDelay);
   searchRun?.abort();
+  productRun?.abort();
   render(); content.focus({preventScroll:true}); window.scrollTo(0,0);
 });
 window.addEventListener('resize',renderRuler);
@@ -1251,7 +1505,11 @@ try {
   db = await openDB();
   await load();
   localYarn.status(AbortSignal.timeout(2500)).then(status => { gatewayStatus = status; }).catch(() => { gatewayStatus = null; })
-    .finally(() => document.querySelectorAll('[data-online-status]').forEach(item => { item.textContent = onlineStatus(); }));
+    .finally(() => {
+      document.querySelectorAll('[data-online-status]').forEach(item => { item.textContent = onlineStatus(); });
+      const search = document.querySelector('#search-yarn-form');
+      if (search?.elements.query.value) searchYarn(search);
+    });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 } catch (failure) {
   content.textContent = '无法打开浏览器存储。请检查隐私或存储设置后重试。' + failure.message;
