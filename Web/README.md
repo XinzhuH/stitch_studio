@@ -30,11 +30,13 @@ localhost 指打开网页的设备。从 Mac 上运行时，只有该 Mac 可以
 
 从仓库根目录启动 `python3 Web/serve.py --open`。库存 → 搜索毛线会显示本机启用的数据源。不配置时仍可本地搜索和手动录入。
 
-如果已有 Brave 密钥，在 macOS 默认的 zsh 终端运行下面的命令。第一行执行后粘贴密钥并按回车。已经运行的服务需先按 Ctrl+C 停止，再从同一个终端启动：
+如果已有 Brave 密钥，在仓库下创建 `Web/.env`，写入 `BRAVE_SEARCH_API_KEY=你的密钥`。启动器会自动读取该文件，系统环境变量优先。Windows 可在 PowerShell 执行：
 
-    read -s "BRAVE_SEARCH_API_KEY?Brave API Key: "
-    export BRAVE_SEARCH_API_KEY
-    python3 Web/serve.py --open
+    Copy-Item Web/.env.example Web/.env
+    notepad Web/.env
+    py -3 Web/serve.py --open
+
+保存时确认文件名是 `.env`。此文件已被 Git 忽略，网页服务不会对外提供它。修改后按 Ctrl+C 停止服务，再重新启动。
 
 仅配置 Brave 即可搜索已知品牌官网的商品链接。点击“打开官网”可直接看当时的规格、配色和价格。需要在工作室内自动填入规格时，再按实际许可配置商品路径。
 

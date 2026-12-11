@@ -4,12 +4,41 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
+import os
+import re
 from threading import BoundedSemaphore
 from urllib.parse import parse_qs, urlsplit
 from urllib.error import HTTPError
 
 from yarn_gateway import Gateway, LookupError as YarnLookupError
 import webbrowser
+
+
+def local_settings(env_file, environ=None):
+    settings = {}
+    try:
+        lines = env_file.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        lines = []
+    for index, line in enumerate(lines, start=1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, separator, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if not separator or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+            raise ValueError(f"Invalid .env assignment on line {index}.")
+        if value.startswith(('"', "'")):
+            end = value.find(value[0], 1)
+            trailing = value[end + 1:].strip() if end >= 0 else ""
+            if end < 0 or (trailing and not trailing.startswith("#")):
+                raise ValueError(f"Invalid .env quoted value on line {index}.")
+            value = value[1:end]
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0].strip()
+        settings[key] = value
+    settings.update(os.environ if environ is None else environ)
+    return settings
 
 
 class StudioHandler(SimpleHTTPRequestHandler):
@@ -104,11 +133,12 @@ def main():
     parser.add_argument("--port", type=int, default=3000)
     parser.add_argument("--open", action="store_true", help="Open the browser after starting.")
     args = parser.parse_args()
+    web_root = Path(__file__).resolve().parent
     try:
-        gateway = Gateway()
+        gateway = Gateway(local_settings(web_root / ".env"))
     except (YarnLookupError,OSError,ValueError) as error:
         parser.error("Yarn source configuration: " + str(error))
-    handler = partial(StudioHandler, directory=Path(__file__).resolve().parent, gateway=gateway)
+    handler = partial(StudioHandler, directory=web_root, gateway=gateway)
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
         server.yarn_slots = BoundedSemaphore(4)
         url = f"http://localhost:{server.server_port}/"
