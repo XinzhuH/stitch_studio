@@ -30,11 +30,19 @@ localhost 指打开网页的设备。从 Mac 上运行时，只有该 Mac 可以
 
 从仓库根目录启动 `python3 Web/serve.py --open`。库存 → 搜索毛线会显示本机启用的数据源。不配置时仍可本地搜索和手动录入。
 
+如果已有 Brave 密钥，在 macOS 默认的 zsh 终端运行下面的命令。第一行执行后粘贴密钥并按回车。已经运行的服务需先按 Ctrl+C 停止，再从同一个终端启动：
+
+    read -s "BRAVE_SEARCH_API_KEY?Brave API Key: "
+    export BRAVE_SEARCH_API_KEY
+    python3 Web/serve.py --open
+
+仅配置 Brave 即可搜索已知品牌官网的商品链接。点击“打开官网”可直接看当时的规格、配色和价格。需要在工作室内自动填入规格时，再按实际许可配置商品路径。
+
 | 数据源 | 启用方式 | 实际行为 |
 | --- | --- | --- |
 | Ravelry API | 设置 `RAVELRY_ACCESS_KEY` 与 `RAVELRY_PERSONAL_KEY` | 搜索目录、读取指定产品、识别匹配的 Ravelry 图样库毛线链接。生产凭证须有对应读取权限。 |
 | 品牌官网、授权零售商 | 复制 `Web/yarn-sources.example.json` 为 `Web/yarn-sources.local.json`，按实际许可填写，并设 `STITCH_YARN_SOURCES=Web/yarn-sources.local.json` | 从显式授权路径读取 robots.txt 和产品页，提取 JSON-LD 及有明确单位的网页规格。可按登记网址匹配或直接粘贴产品链接。 |
-| Brave Search API | 配置上面的授权网站，再设置 `BRAVE_SEARCH_API_KEY` | 发现授权范围内的产品页。搜索结果标题和摘要不会作为已验证规格入库。 |
+| Brave Search API | 设置 `BRAVE_SEARCH_API_KEY` | 优先发现已知品牌官网及自定义授权站点的商品页。搜索结果标题和摘要不会作为已验证规格入库。 |
 | OpenAI 辅助提取 | 设置 `OPENAI_API_KEY`、`STITCH_OPENAI_MODEL`（支持 Structured Outputs 的模型），并设置授权网站的 `allowAI: true` | 用户每次主动选择“AI 辅助读取”并确认。仅发送该页面的公开截取文本。验证原文引句，数值与单位由确定性代码解析。 |
 
 配置环境变量后重启本机服务。示例：
@@ -43,7 +51,7 @@ localhost 指打开网页的设备。从 Mac 上运行时，只有该 Mac 可以
     # 在编辑器中替换示例域名及许可依据后：
     STITCH_YARN_SOURCES=Web/yarn-sources.local.json python3 Web/serve.py --open
 
-网站配置中的 `permission` 是操作者取得授权的记录。网站公开可访问或允许 robots.txt 并不等于可批量复用、保存或发送给第三方处理。保留精确到产品路径的最小允许范围；只有许可明确允许第三方处理时才开启 `allowAI`。获取失败、需要登录、robots 拒绝和重定向均不会自动绕过。产品图、官方色卡图片及网页全文不会下载保存。规格冲突或缺少证据时，相关字段留空并提示核对。
+网站配置中的 `permission` 是操作者取得授权的记录。网站公开可访问或允许 robots.txt 并不等于可批量复用、保存或发送给第三方处理。保留精确到产品路径的最小允许范围；只有许可明确允许第三方处理时才开启 `allowAI`。获取失败、需要登录、robots 拒绝和重定向均不会自动绕过。配置 `imageHosts` 可指定获准在应用内显示的图片域名。仅显示网页明确归属于相应颜色的 HTTPS 图片。图片通过浏览器显示，应用不会下载入库或写进备份。商品页有明确的 Offer 和币种时才显示标价，多价冲突或未指定颜色的图片不会作为该色的资料。规格冲突或缺少证据时，相关字段留空并提示核对。
 
 网页读取优先使用已获许可的官网，其次 Ravelry、零售商。产品候选显示可点击的原始来源。保存前可展开“字段来源”查看原文和提取方式。手动编辑已提取字段时，旧证据不会继续归给新值。保留原来的自定义 HTTPS 服务选项，设置后覆盖本机网关；协议仍是 GET /search?q=... 返回数组、GET /product?id=... 返回单项。
 

@@ -8,6 +8,14 @@ export function searchEndpoint(input) {
   return url.href.replace(/\/$/,'');
 }
 
+function listedPrice(value) {
+  return value && Number.isFinite(value.amount) && value.amount > 0 &&
+    typeof value.currency === 'string' && /^[A-Z]{3}$/.test(value.currency) ? value : undefined;
+}
+function imageLink(input) {
+  try { return input ? searchEndpointLink(input) : ''; } catch { return ''; }
+}
+
 export function candidate(item) {
   check(item && typeof item === 'object' && typeof item.id === 'string' && item.id.trim() &&
     typeof item.name === 'string' && item.name.trim(), '数据源返回了无效产品。');
@@ -19,12 +27,13 @@ export function candidate(item) {
     fiber:typeof item.fiber === 'string' ? item.fiber : '',
     retrievedAt:typeof item.retrievedAt === 'string' ? item.retrievedAt : undefined,
     evidence:item.evidence && typeof item.evidence === 'object' ? item.evidence : {},
-    discovery:item.discovery === true,aiAvailable:item.aiAvailable === true,
+    discovery:item.discovery === true,linkOnly:item.linkOnly === true,aiAvailable:item.aiAvailable === true,
+    price:listedPrice(item.price),
     warning:typeof item.warning === 'string' ? item.warning : '',
 
     weight:typeof item.weight === 'string' ? item.weight : '',
     colorways:Array.isArray(item.colorways) ? item.colorways.filter(color => color && typeof color.name === 'string' &&
-      (color.code == null || typeof color.code === 'string')).map(color => ({name:color.name,code:color.code ?? ''})) : []};
+      (color.code == null || typeof color.code === 'string')).map(color => ({name:color.name,code:color.code ?? '',image:imageLink(color.image),price:listedPrice(color.price)})) : []};
 }
 
 export function searchEndpointLink(input) {

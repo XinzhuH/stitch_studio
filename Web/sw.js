@@ -1,4 +1,4 @@
-const cacheName = 'stitch-web-v4';
+const cacheName = 'stitch-web-v5';
 const files = ['./', './index.html', './studio.css', './studio.js', './domain.js', './search.js', './manifest.webmanifest', './icon.png'];
 self.addEventListener('install', event => event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files)).then(() => self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys =>

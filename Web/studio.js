@@ -13,9 +13,9 @@ let filter = '', stockFilter = 'all', sizingDraft, sizingResult;
 let lotGroup = '', lotLayout = 'grid', lotFilters = {}, candidates = [], searchRun, gatewayStatus;
 const localYarn = new LocalYarnProvider();
 const sourceNames = {manufacturer:'品牌官网',retailer:'授权零售商',ravelry:'Ravelry'};
-const evidenceNames = {name:'产品名称',brand:'品牌',fiber:'成分',grams:'每团重量',meters:'每团长度',weight:'粗细'};
+const evidenceNames = {name:'产品名称',brand:'品牌',fiber:'成分',grams:'每团重量',meters:'每团长度',weight:'粗细',price:'商品标价'};
 function localSearchReady() {
-  return !!(gatewayStatus?.ravelry || gatewayStatus?.manufacturers || gatewayStatus?.retailers);
+  return !!(gatewayStatus?.brave || gatewayStatus?.ravelry || gatewayStatus?.manufacturers || gatewayStatus?.retailers);
 }
 function onlineStatus() {
   if (prefs().endpoint) return '自定义授权服务';
@@ -264,8 +264,9 @@ function searchCards(found, online) {
   return found.map((item,index) => '<article class="card"><h3>' + esc(item.name) + '</h3><p>' +
     esc([item.brand,item.weight,item.skein && item.skein + ' g',item.meters && item.meters + ' m'].filter(Boolean).join(' · ')) +
     '</p>' + (item.kind ? '<p class="muted">' + esc(sourceNames[item.kind] ?? item.kind) +
-      (item.discovery ? ' · 待读取产品页' : '') + '</p>' : '') + '<div class="actions">' + (item.source ? '<a class="btn" href="' + esc(safeLink(item.source)) + '" target="_blank" rel="noopener noreferrer">来源</a>' : '') +
-    btn(item.discovery ? '读取产品资料' : '使用此产品',online ? 'yarn-candidate' : 'catalog-candidate',online ? String(index) : item.id,'primary') +
+      (item.linkOnly ? ' · 直接查看官方页' : item.discovery ? ' · 可读取商品规格' : '') + '</p>' : '') + '<div class="actions">' + (item.source ? '<a class="btn" href="' + esc(safeLink(item.source)) + '" target="_blank" rel="noopener noreferrer">' + (item.linkOnly ? '打开官网' : '来源') + '</a>' : '') +
+    (item.linkOnly ? btn('手动录入','yarn-link-add',String(index)) :
+      btn(item.discovery ? '读取产品资料' : '使用此产品',online ? 'yarn-candidate' : 'catalog-candidate',online ? String(index) : item.id,'primary')) +
     (online && item.aiAvailable ? btn('AI 辅助读取','yarn-ai',String(index)) : '') + '</div></article>').join('');
 }
 function safeLink(input) {
@@ -708,6 +709,7 @@ function lotEdit(lot, seed) {
     number('每团长度 (m)','meters',input?.meters,'min=".01" step="any"') + '</div>' +
     '<datalist id="weight-categories">' + ['Lace','Fingering','Sport','DK','Worsted','Aran','Bulky','Super Bulky'].map(value => opt(value,value)).join('') + '</datalist>' +
     (variant?.length ? select('官方配色','variant',[['','手动填写'],...variant.map((color,index) => [String(index),[color.name,color.code].filter(Boolean).join(' · ')])]) : '') +
+    '<div id="variant-preview">' + variantPreview(input?.price,null) + '</div>' +
     select('超洗处理','superwash',[['','未知'],['yes','Superwash'],['no','非超洗']],input?.superwash == null ? '' : input.superwash ? 'yes' : 'no') +
     field('产品来源网址','productSource',input?.source,'type="url"') + productEvidence(input) +
     (input?.warning ? '<p class="muted panel-heading" role="status">' + esc(input.warning) + '</p>' : '') +
@@ -760,11 +762,23 @@ function lotEdit(lot, seed) {
   if (variant?.length) form.elements.variant.addEventListener('change',event => {
     const color = event.target.value !== '' ? variant[Number(event.target.value)] : null;
     if (color) { form.elements.color.value = color.name; form.elements.colorCode.value = color.code; }
+    form.querySelector('#variant-preview').innerHTML = variantPreview(input?.price,color);
   });
   form.elements.existingProduct?.addEventListener('change', event => {
     const current = by(state.products,event.target.value);
     if (current) lotEdit(null,{...current,product:current.id,colorways:state.colors.filter(item => item.product === current.id)});
   });
+}
+function variantPreview(productPrice,color) {
+  const price = color ? color.price : productPrice;
+  let display = '';
+  if (price) {
+    try { display = new Intl.NumberFormat('zh-CN',{style:'currency',currency:price.currency}).format(price.amount); }
+    catch { display = price.currency + ' ' + num(price.amount); }
+  }
+  return (color?.image ? '<figure class="variant-photo"><img src="' + esc(color.image) + '" alt="' +
+    esc(color.name) + '" referrerpolicy="no-referrer"><figcaption>' + esc([color.name,color.code].filter(Boolean).join(' · ')) + '</figcaption></figure>' : '') +
+    (display ? '<p class="muted panel-heading">' + (color ? '此色标价' : '商品页标价') + ' · ' + esc(display) + '</p>' : '');
 }
 function candidateDifferences(input) {
   const product = state.products.find(item => item.name?.toLowerCase() === input.name?.toLowerCase() &&
@@ -1059,6 +1073,10 @@ const handlers = {
     if (product) lotEdit(null,{...product,product:key,colorways:state.colors.filter(item => item.product === key)});
   },
   'yarn-candidate': useCandidate,
+  'yarn-link-add': key => {
+    const item = candidates[Number(key)];
+    if (item?.linkOnly) lotEdit(null,{source:item.source});
+  },
   'yarn-ai': confirmYarnAI,
   'lot-archive': key => change(next => archiveLot(next,key,!by(next.yarn,key)?.archived)),
   'lot-delete': key => open('删除毛线批次','<p>将删除该批次和独立流水。有关联的批次可归档。</p>',

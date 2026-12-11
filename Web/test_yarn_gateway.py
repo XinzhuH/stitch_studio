@@ -97,6 +97,46 @@ class GatewayTests(unittest.TestCase):
         with self.assertRaises(LookupError):
             gateway.detail("ravelry:8")
 
+    def test_brave_key_alone_discovers_official_links_without_fetching(self):
+        def read_page(url):
+            self.fail("Unauthorized product HTML must not be fetched")
+        gateway = Gateway({"BRAVE_SEARCH_API_KEY":"fixture"},request=lambda *args: {"web":{"results":[
+            {"url":"https://www.yarnspirations.com/products/example","title":"Example Yarn"},
+            {"url":"https://unauthorized-shop.example/products/example","title":"Other Yarn"}
+        ]}},read_page=read_page)
+        self.assertTrue(gateway.status()["brave"])
+        found = gateway.search("example yarn")["results"]
+        self.assertEqual(len(found),1)
+        self.assertTrue(found[0]["linkOnly"])
+        with self.assertRaises(LookupError):
+            gateway.detail(found[0]["id"])
+
+    def test_variant_images_and_prices_are_explicit(self):
+        schema = {"@type":"ProductGroup","url":SOURCE,"name":"Pure Wool",
+                  "image":"https://cdn.example/generic.jpg",
+                  "offers":{"@type":"AggregateOffer","lowPrice":"7","priceCurrency":"USD"},
+                  "hasVariant":[
+                      {"@type":"Product","color":"Blue","image":"https://cdn.example/blue.jpg",
+                       "additionalProperty":[{"name":"Shade code","value":"B1"}],
+                       "offers":{"@type":"Offer","price":"8.50","priceCurrency":"USD"}},
+                      {"@type":"Product","color":"Green","image":"https://other.example/green.jpg",
+                       "offers":[{"@type":"Offer","price":"7","priceCurrency":"USD"},
+                                 {"@type":"Offer","price":"10","priceCurrency":"USD"}]},
+                      {"@type":"Product","color":"Red"}]}
+        record = {"source":SOURCE}
+        parse_product(page(schema),record,("cdn.example",))
+        self.assertNotIn("price",record)
+        blue,green,red = record["colorways"]
+        self.assertEqual(blue["code"],"B1")
+        self.assertEqual(blue["image"],"https://cdn.example/blue.jpg")
+        self.assertEqual(blue["price"],{"amount":8.5,"currency":"USD"})
+        self.assertNotIn("image",green)
+        self.assertIsNone(green["price"])
+        self.assertNotIn("image",red)
+        record = {"source":SOURCE}
+        parse_product(page(schema),record)
+        self.assertNotIn("image",record["colorways"][0])
+
     def test_ai_opt_in_and_verbatim_quote_only(self):
         schema = {**PRODUCT,"additionalProperty":[]}
         sent = []
