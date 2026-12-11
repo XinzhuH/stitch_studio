@@ -88,14 +88,18 @@ class StudioHandler(SimpleHTTPRequestHandler):
                 self.json(200,self.gateway.status())
             elif path.path == self.API + "search":
                 self.json(200,self.gateway.search(query.get("q",[""])[0]))
+            elif path.path == self.API + "suggest":
+                self.json(200,self.gateway.suggest(query.get("q",[""])[0]))
             elif path.path == self.API + "product":
                 self.json(200,self.gateway.detail(query.get("id",[""])[0],ai=query.get("ai",["0"])[0]=="1"))
+            elif path.path == self.API + "colorway-images":
+                self.json(200,self.gateway.resolve_colorway_images(query.get("id",[""])[0]))
             else:
                 self.json(404,{"error":"接口不存在。"})
         except YarnLookupError as error:
             self.json(400,{"error":str(error)})
         except HTTPError as error:
-            self.json(502,{"error":"授权数据源返回 HTTP " + str(error.code) + "。"})
+            self.json(429 if error.code == 429 else 502,{"error":"授权数据源返回 HTTP " + str(error.code) + "。"})
         except (OSError,ValueError,KeyError,TypeError):
             self.json(502,{"error":"授权数据源暂不可用。"})
         finally:

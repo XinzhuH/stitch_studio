@@ -12,8 +12,18 @@ function listedPrice(value) {
   return value && Number.isFinite(value.amount) && value.amount > 0 &&
     typeof value.currency === 'string' && /^[A-Z]{3}$/.test(value.currency) ? value : undefined;
 }
-function imageLink(input) {
+export function imageLink(input) {
   try { return input ? searchEndpointLink(input) : ''; } catch { return ''; }
+}
+
+export function colorwayImage(item) {
+  const image = imageLink(item?.image);
+  if (!image) return {};
+  const provenance = item.imageProvenance;
+  const source = imageLink(provenance?.source);
+  const imageProvenance = source && ['high','medium'].includes(provenance.confidence) &&
+    typeof provenance.provider === 'string' && typeof provenance.match === 'string' ? {...provenance,source} : undefined;
+  return {image,imageProvenance};
 }
 
 export function candidate(item) {
@@ -25,15 +35,37 @@ export function candidate(item) {
     source,skein:quantity(item.grams),meters:quantity(item.meters),
     kind:typeof item.kind === 'string' ? item.kind : '',
     fiber:typeof item.fiber === 'string' ? item.fiber : '',
+    fibers:Array.isArray(item.fibers) ? item.fibers.filter(fiber => typeof fiber?.name === 'string' && fiber.name.trim())
+      .map(fiber => ({name:fiber.name,percent:quantity(fiber.percent)})) : [],
+    gauge:item.gauge && {min:quantity(item.gauge.min),max:quantity(item.gauge.max),divisor:quantity(item.gauge.divisor)},
+    tools:item.tools && Object.fromEntries(['needleMin','needleMax','hookMin','hookMax'].map(key => [key,quantity(item.tools[key])])),
+    yardage:quantity(item.yardage),
+    superwash:typeof item.superwash === 'boolean' ? item.superwash : undefined,
+    care:item.care && typeof item.care === 'object' ? item.care : undefined,
     retrievedAt:typeof item.retrievedAt === 'string' ? item.retrievedAt : undefined,
     evidence:item.evidence && typeof item.evidence === 'object' ? item.evidence : {},
-    discovery:item.discovery === true,linkOnly:item.linkOnly === true,aiAvailable:item.aiAvailable === true,
-    price:listedPrice(item.price),
+    discovery:item.discovery === true,linkOnly:item.linkOnly === true,webLookup:item.webLookup === true,aiAvailable:item.aiAvailable === true,
+    price:listedPrice(item.price),image:imageLink(item.image),
+    imageLookup:item.imageLookup === true,
     warning:typeof item.warning === 'string' ? item.warning : '',
 
     weight:typeof item.weight === 'string' ? item.weight : '',
     colorways:Array.isArray(item.colorways) ? item.colorways.filter(color => color && typeof color.name === 'string' &&
-      (color.code == null || typeof color.code === 'string')).map(color => ({name:color.name,code:color.code ?? '',image:imageLink(color.image),price:listedPrice(color.price)})) : []};
+      (color.code == null || typeof color.code === 'string') && (color.name.trim() || color.code?.trim()))
+      .map(color => ({id:typeof color.id === 'string' ? color.id : undefined,name:color.name,code:color.code ?? '',
+        ...colorwayImage(color),price:listedPrice(color.price)})) : []};
+}
+
+export function groupYarnResults(items) {
+  const groups = new Map();
+  for (const [index,item] of items.entries()) {
+    const brand = item.brand.normalize('NFKC').trim().toLowerCase();
+    const name = item.name.normalize('NFKC').trim().toLowerCase();
+    const key = brand ? JSON.stringify([brand,name]) : item.source;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({item,index});
+  }
+  return [...groups.values()];
 }
 
 export function searchEndpointLink(input) {
@@ -94,13 +126,17 @@ export class LocalYarnProvider {
     return body;
   }
   async status(signal) { return this.query('status',{},signal); }
-  async search(query,signal) {
-    const body = await this.query('search',{q:query},signal);
+  async search(query,signal,suggestions = false) {
+    const body = await this.query(suggestions ? 'suggest' : 'search',{q:query},signal);
     return {results:body.results.map(candidate),warnings:body.warnings ?? []};
   }
   async fetchProduct(identifier,signal,ai = false) {
     const result = candidate(await this.query('product',{id:identifier,ai:ai ? '1' : '0'},signal));
     check(result.id === identifier,'数据源返回的产品编号不匹配。');
     return result;
+  }
+  async colorwayImages(identifier,signal) {
+    const {matches} = await this.query('colorway-images',{id:identifier},signal);
+    return new Map(Object.entries(matches).map(([key,item]) => [key,colorwayImage(item)]));
   }
 }

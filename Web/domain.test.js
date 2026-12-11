@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {available, combinedCare, example, finish, gauge, post, reserve, shaping, size, step, stock, validate} from './domain.js';
 
-import {HTTPSYarnProvider} from "./search.js";
+import {HTTPSYarnProvider,groupYarnResults,candidate,colorwayImage} from "./search.js";
 test('stock held by another project is protected and completion is atomic', () => {
   const state = example();
   const project = state.projects[0];
@@ -78,6 +78,31 @@ test('shaping uses only permitted rows and reports incompatible rules', () => {
   assert.throws(() => shaping({start:20,end:28,rows:4,change:2,side:'rs'}),/可用行数不足/);
   assert.throws(() => shaping({start:20,end:28,rows:12,change:2,multiple:4}),/花样倍数/);
   assert.throws(() => shaping({start:20,end:25,rows:12,change:2}),/整除/);
+});
+
+test('yarn search groups matching branded products and keeps each source selectable', () => {
+  const items = [
+    {brand:'Test Brand',name:'Wool',source:'https://brand.example/wool'},
+    {brand:'test brand',name:' WOOL ',source:'https://retail.example/a'},
+    {brand:'Another Brand',name:'Wool',source:'https://retail.example/b'},
+    {brand:'',name:'Wool',source:'https://retail.example/c'}
+  ];
+  assert.deepEqual(groupYarnResults(items).map(group => group.map(entry => entry.index)), [[0,1],[2],[3]]);
+});
+
+test('catalog details preserve colorway IDs, leading zeros, missing names and safe photo provenance', () => {
+  const yarn = candidate({id:'ravelry:7',name:'Wool',source:'https://example.test/wool',
+    fibers:[{name:'Merino',percent:100}],gauge:{min:18,divisor:4},tools:{needleMin:4.5},
+    colorways:[{id:'123',name:'',code:'005'}],imageLookup:true});
+  assert.equal(yarn.colorways[0].code,'005');
+  assert.equal(yarn.colorways[0].id,'123');
+  assert.equal(yarn.imageLookup,true);
+  assert.deepEqual(yarn.fibers,[{name:'Merino',percent:100}]);
+  assert.deepEqual(yarn.gauge,{min:18,max:undefined,divisor:4});
+  const image = colorwayImage({image:'https://cdn.example.test/005.jpg',
+    imageProvenance:{source:'https://example.test/wool',provider:'fixture',match:'exact-code',confidence:'high'}});
+  assert.equal(image.imageProvenance.match,'exact-code');
+  assert.deepEqual(colorwayImage({image:'javascript:alert(1)'}),{});
 });
 
 test('authorized search normalizes candidates, checks HTTPS, and deduplicates', async () => {
