@@ -16,6 +16,19 @@ export function imageLink(input) {
   try { return input ? searchEndpointLink(input) : ''; } catch { return ''; }
 }
 
+export function colorwayImageStatus(state, matched, total, failed = 0) {
+  const coverage = 'Colorway image matches: ' + matched + '/' + total + '.';
+  const details = {
+    unsupported:' No authorized image source is configured for this yarn.',
+    permission:' Source permission is required before this yarn’s photos can be shown.',
+    loading:' Discovering and loading the colorway catalog…',
+    failed:' The colorway catalog could not be loaded. You can still select colors and save.',
+    ready:matched === 0 ? ' No colorway images matched.' :
+      matched < total ? ' Some colorways have no matching photo.' : ''
+  };
+  return coverage + details[state] + (failed ? ' ' + failed + ' thumbnails failed to load.' : '');
+}
+
 export function colorwayImage(item) {
   const image = imageLink(item?.image);
   if (!image) return {};
@@ -46,7 +59,7 @@ export function candidate(item) {
     evidence:item.evidence && typeof item.evidence === 'object' ? item.evidence : {},
     discovery:item.discovery === true,linkOnly:item.linkOnly === true,webLookup:item.webLookup === true,aiAvailable:item.aiAvailable === true,
     price:listedPrice(item.price),image:imageLink(item.image),
-    imageLookup:item.imageLookup === true,
+    imageLookup:item.imageLookup === true,imagePermissionRequired:item.imagePermissionRequired === true,
     warning:typeof item.warning === 'string' ? item.warning : '',
 
     weight:typeof item.weight === 'string' ? item.weight : '',

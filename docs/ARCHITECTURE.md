@@ -13,3 +13,5 @@ YarnSearchProvider 划分网络边界。URLSession 使用 async/await，校验�
 色号图片与目录详情通过独立路由加载。`ColorwayImageResolver` 按已核实的商品身份取得完整色卡。Malabrigo 适配器从同一商品的公开色卡保留原图链接。Shopify 适配器读取单个产品的全部变体。结构化接口必须确认商品身份和目录完整性。只有已记录许可的外部来源可通过配置启用。匹配依据保留在所选色号上，冲突保留空图，商品相册不参与匹配。详见 [Ravelry API 和来源验收](RAVELRY_API.md)。
 
 选色和填写批次无需等待图片。多色或手动批次先校验重量和上传照片，再将产品、色号、批次及购入流水一次写入 IndexedDB。同次请求稍后返回的图片可补到刚保存的匹配色号。图片保存为 HTTPS 来源链接，用户上传的照片按既有备份规则保存。
+
+For new products, `SourcePolicyRegistry` gates brand feeds before any request and `ProductSourceDiscovery` verifies the returned product's brand, name and optional weight. `PlatformDetector` selects the complete feed format, and `ColorwayCatalogProvider` extracts variants and passes evidence to the shared resolver. The optional `ProductMappingRegistry` saves a verified product identity hint where the policy allows it. Each subsequent lookup revalidates the identity using the same policy and feed. Malabrigo's existing adapter now derives the official page from the Ravelry brand and permalink and verifies the embedded product title and colorway ownership.

@@ -3,7 +3,9 @@
 import unittest
 from urllib.error import HTTPError
 
-from colorway_images import AuthorizedColorwayAdapter, Catalog, ColorwayImageResolver, match_color
+from colorway_images import (AuthorizedColorwayAdapter, Catalog, ColorwayCatalogProvider, ColorwayImageResolver,
+                            MalabrigoColorwayAdapter, ProductMappingRegistry, ProductSourceDiscovery, SourcePolicyRegistry,
+                            match_color)
 from ravelry_catalog import RavelryCatalog
 from yarn_gateway import public_url
 
@@ -71,6 +73,47 @@ class ColorwayImageTests(unittest.TestCase):
         data["complete"] = False
         with self.assertRaises(ValueError):
             adapter.load(self.product)
+
+    def test_brand_feed_discovers_two_products_with_one_policy(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import parse_qs, urlsplit
+
+        with tempfile.TemporaryDirectory() as directory:
+            filename = Path(directory) / "policy.json"
+            filename.write_text(json.dumps([{"brand":"Example","searchUrl":"https://api.example/search",
+                "productHosts":["shop.example"],"imageHosts":["cdn.example"],"permission":"Fixture agreement",
+                "automatedRetrieval":True,"imageDisplay":True,"retainMappings":True}]),encoding="utf-8")
+            policies = SourcePolicyRegistry(filename,public_url)
+            registry = ProductMappingRegistry(Path(directory) / "mappings.json")
+            calls = []
+            def read(url, token):
+                params = parse_qs(urlsplit(url).query)
+                calls.append(params)
+                name = params["q"][0].removeprefix("Example ")
+                key = name.lower()
+                return {"products":[{"brand":"Example","name":name,"productId":key,"source":"https://shop.example/" + key,
+                    "catalog":{"productId":key,"complete":True,"colorways":[
+                        {"name":"Aries","code":"002","image":"https://cdn.example/" + key + ".jpg"}]}}]}
+            resolver = ColorwayImageResolver([ColorwayCatalogProvider(policies,ProductSourceDiscovery(read,registry),public_url)])
+            wool = {**self.product,"brand":"Example","name":"Wool"}
+            silk = {**wool,"id":"ravelry:124","name":"Silk"}
+            self.assertTrue(resolver.resolve(wool)["7"]["image"].endswith("wool.jpg"))
+            self.assertTrue(resolver.resolve(silk)["7"]["image"].endswith("silk.jpg"))
+            self.assertFalse(resolver.resolve(wool)["7"]["imageProvenance"]["retain"])
+            self.assertEqual(calls[-1]["productId"],["wool"])
+            self.assertEqual(registry.get(wool,"https://api.example/search"),"wool")
+
+    def test_malabrigo_discovers_unmapped_identity_and_rejects_wrong_product(self):
+        adapter = MalabrigoColorwayAdapter(lambda url,slug: {
+            "name":"Sock","colorways":[{"name":"Aries","code":"S002","image":"https://cdn.example/sock.jpg"}]})
+        sock = {**self.product,"brand":"Malabrigo Yarn","name":"Sock",
+                "source":"https://www.ravelry.com/yarns/library/malabrigo-yarn-sock"}
+        self.assertTrue(adapter.supports(sock))
+        self.assertEqual(ColorwayImageResolver([adapter]).resolve(sock)["7"]["image"],"https://cdn.example/sock.jpg")
+        with self.assertRaises(ValueError):
+            adapter.load({**sock,"name":"Chunky Sock"})
 
 
 class RavelryCacheTests(unittest.TestCase):

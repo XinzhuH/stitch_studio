@@ -2,7 +2,23 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {available, combinedCare, example, finish, gauge, post, reserve, shaping, size, step, stock, validate} from './domain.js';
 
-import {HTTPSYarnProvider,groupYarnResults,candidate,colorwayImage} from "./search.js";
+import {HTTPSYarnProvider,groupYarnResults,candidate,colorwayImage,colorwayImageStatus} from "./search.js";
+import {purchaseAmounts} from "./domain.js";
+
+test('purchase quantities use the edited specs and preserve actual-weight purchases', () => {
+  assert.deepEqual(purchaseAmounts('skeins',3,50,125),{grams:150,meters:375});
+  assert.deepEqual(purchaseAmounts('skeins',2,60),{grams:120,meters:undefined});
+  assert.deepEqual(purchaseAmounts('grams',12.5),{grams:12.5,meters:undefined});
+  for (const count of [0,-1,1.5,Infinity]) assert.throws(() => purchaseAmounts('skeins',count,50,125));
+  assert.throws(() => purchaseAmounts('skeins',1,undefined,125));
+});
+
+test('colorway image messages distinguish unsupported, failed, empty, partial and failed thumbnails', () => {
+  assert.match(colorwayImageStatus('unsupported',0,187),/No authorized/);
+  assert.match(colorwayImageStatus('failed',0,187),/could not be loaded/);
+  assert.match(colorwayImageStatus('ready',0,187),/No colorway images matched/);
+  assert.match(colorwayImageStatus('ready',130,187,2),/130\/187.*Some colorways.*2 thumbnails failed/);
+});
 test('stock held by another project is protected and completion is atomic', () => {
   const state = example();
   const project = state.projects[0];

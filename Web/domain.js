@@ -7,6 +7,18 @@ export const reserved = (state, yarn, except) => state.reservations.filter(entry
 export const available = (state, yarn) => Math.max(0, stock(state, yarn) - reserved(state, yarn));
 export const netUsed = (state, project, yarn) => state.ledger.filter(entry => entry.project === project && entry.yarn === yarn).reduce((sum, entry) => sum - entry.delta, 0);
 export function check(condition, message) { if (!condition) throw new Error(message); }
+
+export function purchaseAmounts(mode, quantity, skein, meters) {
+  check(Number.isFinite(quantity) && quantity > 0,'Enter a purchase quantity greater than zero.');
+  const knownWeight = Number.isFinite(skein) && skein > 0;
+  const knownLength = Number.isFinite(meters) && meters > 0;
+  if (mode === 'grams') return {grams:quantity,meters:knownWeight && knownLength ? quantity / skein * meters : undefined};
+  check(mode === 'skeins' && Number.isSafeInteger(quantity),'Enter a whole number of skeins.');
+  check(knownWeight,'Enter a weight per skein or switch to actual weight.');
+  const grams = quantity * skein;
+  check(Number.isFinite(grams),'Purchase weight is outside the supported range.');
+  return {grams,meters:knownLength ? quantity * meters : undefined};
+}
 export const units = {cm:1,in:2.54,g:1,oz:28.349523125,m:1,yd:0.9144};
 
 const productFields = ['name','brand','fiber','fibers','weight','skein','meters','superwash','source','retrievedAt',
@@ -113,7 +125,7 @@ export function shaping({start, end, rows, change, side = 'all', allowed, symmet
   });
 }
 
-export function post(state, yarn, delta, kind, project) {
+export function post(state, yarn, delta, kind, project, purchase) {
   const lot = state.yarn.find(record => record.id === yarn);
   check(lot && Number.isFinite(delta) && delta !== 0, '请输入有效的重量。');
   if (project) check(state.projects.some(value => value.id === project && !value.completed && value.yarn.includes(yarn)), '请先将这批毛线分配给项目。');
@@ -127,7 +139,7 @@ export function post(state, yarn, delta, kind, project) {
       if (reservation.grams <= 1e-8) state.reservations = state.reservations.filter(entry => entry !== reservation);
     }
   }
-  const meters = lot.skein && lot.meters ? delta * lot.meters / lot.skein : undefined;
+  const meters = purchase ? purchase.meters : lot.skein && lot.meters ? delta * lot.meters / lot.skein : undefined;
   check(meters === undefined || Number.isFinite(meters), '毛线长度超出支持范围。');
   state.ledger.push({id: id(), yarn, project, delta, meters, kind, at: today()});
 }

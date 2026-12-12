@@ -1,6 +1,6 @@
 """Authorized yarn discovery and source-grounded product extraction."""
 from base64 import b64encode, urlsafe_b64decode, urlsafe_b64encode
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from html.parser import HTMLParser
@@ -10,6 +10,7 @@ import json
 import math
 import os
 from pathlib import Path
+from threading import Lock
 import re
 import socket
 import ssl
@@ -17,7 +18,9 @@ from urllib.error import HTTPError
 from urllib.parse import unquote, urlencode, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
-from colorway_images import AuthorizedColorwayAdapter, ColorwayImageResolver, MalabrigoColorwayAdapter
+from colorway_images import (AuthorizedColorwayAdapter, Catalog, ColorwayCatalogProvider, ColorwayImageResolver,
+                            MalabrigoColorwayAdapter, ProductMappingRegistry, ProductSourceDiscovery, SourcePolicyRegistry,
+                            normalized_name)
 from ravelry_catalog import RavelryCatalog, read_ravelry
 
 AGENT = "StitchStudio/1.0"
@@ -573,10 +576,16 @@ class Gateway:
         self.request = request
         self.read_page = read_page
         self.ravelry_catalog = RavelryCatalog(self.ravelry_request) if request is api_json else None
+        read_catalog = lambda url, token: json.loads(product_page(url,structured=True,token=token))
+        policies = SourcePolicyRegistry(env.get("STITCH_COLORWAY_POLICIES"),public_url)
+        mappings = ProductMappingRegistry(env.get("STITCH_COLORWAY_REGISTRY"))
+        self.colorway_inflight = {}
+        self.colorway_lock = Lock()
         self.colorway_images = ColorwayImageResolver([
             MalabrigoColorwayAdapter(self.malabrigo_colors),
-            AuthorizedColorwayAdapter(env.get("STITCH_COLORWAY_SOURCES"),
-                                      lambda url, token: json.loads(product_page(url,structured=True,token=token)),public_url,env),
+            AuthorizedColorwayAdapter(env.get("STITCH_COLORWAY_SOURCES"),read_catalog,public_url,env),
+            ColorwayCatalogProvider(policies,ProductSourceDiscovery(read_catalog,mappings),public_url,
+                                    self.catalog_jsonld,self.discover_colorway_page),
         ])
 
     def status(self):
@@ -595,14 +604,73 @@ class Gateway:
         return read_ravelry(build_opener(NoRedirect()),Request(url,headers=headers),API_MAX)
 
     def malabrigo_colors(self, url, slug):
-        return malabrigo_product(self.read_page(url),{"source":url},slug)["colorways"]
+        return malabrigo_product(self.read_page(url),{"source":url},slug)
+
+    @staticmethod
+    def catalog_jsonld(payload, url, expected_name, image_hosts):
+        record = {"source":url}
+        content = json.dumps(payload).replace("<","\\u003c")
+        parse_product('<script type="application/ld+json">' + content + '</script>',record,image_hosts)
+        if normalized_name(record.get("name")) != normalized_name(expected_name):
+            raise LookupError("Source product name does not match the selected yarn.")
+        return record.get("colorways",[])
+
+    def discover_colorway_page(self, product, rule):
+        hosts = rule.get("productHosts",[])
+        prefixes = rule.get("productPathPrefixes",[])
+        if not hosts or not prefixes:
+            return None
+        query = product["brand"] + " " + product["name"]
+        def verified(candidates):
+            eligible = [entry for entry in candidates if urlsplit(entry["source"]).hostname in hosts and
+                        any(urlsplit(entry["source"]).path.startswith(prefix) for prefix in prefixes)]
+            catalogs = []
+            for source in list(dict.fromkeys(entry["source"] for entry in eligible))[:2]:
+                record = {"source":source}
+                try:
+                    parse_product(self.read_page(source),record,rule.get("imageHosts",[]))
+                except (OSError,ValueError):
+                    continue
+                if (all(normalized_name(record.get(field)) == normalized_name(product.get(field))
+                        for field in ("brand","name")) and record.get("colorways")):
+                    catalogs.append(Catalog("json-ld",source,record["colorways"],product_id=source,policy={
+                        "permission":rule["permission"],"retain":rule.get("retainImageReferences") is True,
+                        "attribution":rule.get("attribution","")}))
+            return catalogs[0] if len(catalogs) == 1 else None
+        if self.brave and rule.get("webDiscovery") is True:
+            match = verified(self.brave_search(query,hosts,discover_only=True))
+            if match:
+                return match
+        if self.openai and rule.get("aiDiscovery") is True:
+            return verified(self.openai_web_search(query,hosts))
+        return None
 
     def resolve_colorway_images(self, identifier):
         if not re.fullmatch(r"ravelry:[1-9]\d{0,14}",identifier):
             raise LookupError("无法识别色卡产品。")
-        product = self.detail(identifier)
-        matches = self.colorway_images.resolve(product) if product["imageLookup"] else {}
-        return {"matches":matches,"total":len(product["colorways"])}
+        with self.colorway_lock:
+            pending = self.colorway_inflight.get(identifier)
+            if pending is None:
+                pending = Future()
+                self.colorway_inflight[identifier] = pending
+                owner = True
+            else:
+                owner = False
+        if not owner:
+            return pending.result()
+        try:
+            product = self.detail(identifier)
+            diagnostics = {}
+            matches = self.colorway_images.resolve(product,diagnostics) if product["imageLookup"] else {}
+            result = {"matches":matches,"total":len(product["colorways"]),**diagnostics}
+            pending.set_result(result)
+            return result
+        except BaseException as error:
+            pending.set_exception(error)
+            raise
+        finally:
+            with self.colorway_lock:
+                self.colorway_inflight.pop(identifier,None)
 
     def ravelry_get(self, path, params):
         url = "https://api.ravelry.com" + path + "?" + urlencode(params)
@@ -628,7 +696,7 @@ class Gateway:
                      re.findall(r"\w+", (item.get("brand","") + " " + item["name"]).casefold()))]
         return {"results":found,"warnings":[]}
 
-    def brave_search(self, query, domains):
+    def brave_search(self, query, domains, discover_only=False):
         scoped = query + " (" + " OR ".join("site:" + domain for domain in domains) + ")"
         url = "https://api.search.brave.com/res/v1/web/search?" + urlencode({"q":scoped,"count":15,"result_filter":"web"})
         data = self.request(url,{"X-Subscription-Token":self.brave})
@@ -643,6 +711,10 @@ class Gateway:
                 url = public_url(item.get("url"))
             except LookupError:
                 continue
+            if discover_only:
+                if urlsplit(url).hostname in domains:
+                    found.append({"source":url})
+                continue
             site = self.site_for(url)
             if site:
                 found.append(page_record(url,site,as_text(item.get("title"),160),discovery=True))
@@ -652,7 +724,7 @@ class Gateway:
                 found.append(entry)
         return found
 
-    def openai_web_search(self, query):
+    def openai_web_search(self, query, domains=None):
         payload = {"model":self.web_model,"store":False,"max_output_tokens":1000,
                    "tools":[{"type":"web_search","search_context_size":"low"}],"tool_choice":"required",
                    "instructions":"Find up to 6 matched yarn products on their manufacturers' official product pages. "
@@ -661,6 +733,8 @@ class Gateway:
                    "Skip retailers, homepages, articles, category pages and unconfirmed matches. "
                    "Do not report specifications, prices, colors or images.",
                    "input":query}
+        if domains:
+            payload["tools"][0]["filters"] = {"allowed_domains":domains}
         data = self.request("https://api.openai.com/v1/responses",
                             {"Authorization":"Bearer " + self.openai,"Content-Type":"application/json"},payload)
         output = data.get("output") if isinstance(data,dict) else None
@@ -775,6 +849,9 @@ class Gateway:
                     colors[str(color_id)] = {"id":str(color_id),"name":name,"code":code}
             item["colorways"] = list(colors.values())
             item["imageLookup"] = self.colorway_images.supports(item)
+            if not item["imageLookup"] and (item.get("brand","").casefold() in
+                    {"knitting for olive","sandnes garn","garnstudio","cardiff cashmere","isager","isager yarn"}):
+                item["imagePermissionRequired"] = True
             return item
         encoded = identifier.removeprefix("web:")
         if not identifier.startswith("web:") or not re.fullmatch(r"[A-Za-z0-9_-]{1,2000}",encoded):

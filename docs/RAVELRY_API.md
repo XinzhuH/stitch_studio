@@ -151,3 +151,37 @@ Three isolated headless Chrome sessions used `Malabrigo Rio` and selected Rios. 
 | Median | **590 ms** | **313 ms** | **1,245 ms** | **1,386 ms** |
 
 Additional browser runs verified the incomplete-token fallback for Peer Gynt, cancellation and suppression of a superseded suggestion, saving two catalog colors and a manual photo with independent weights and dye lots while image responses were held, and attaching the matched photo and provenance after saving and reloading. Automated fixtures cover ETag revalidation, 429 cooldown, permission-gated adapter configuration, variant-scoped image extraction and ambiguous matches. These timings are local measurements, not latency guarantees.
+
+### Review follow-up
+
+New lots default to one skein. Each lot has its own integer count and actual-weight option. The preview and submission calculate totals from the current per-skein specs. When weight per skein is unknown, enter actual grams or supply the missing weight. Unknown length remains blank in the purchase ledger.
+
+The picker reports matched image references out of all colorways, and distinguishes a missing authorized source, catalog request failure, zero matches, partial coverage, and thumbnail download failures. Retry is available for failed requests and thumbnails. Verified image links remain attached to saved Stash colorways.
+
+For broader coverage, maintain a product-level registry keyed by verified Ravelry ID and permalink, with manufacturer product identity, catalog URL, and a reviewable permission reference. Use a complete authorized collection feed for Knitting for Olive, an official product catalog for Sandnes Garn, an authorized numbered shade feed for DROPS, and a verified Shopify variant mapping for Cardiff. Validate the whole catalog and its color-to-image associations once per product before adding it to the registry.
+
+### Automatic discovery validation
+
+Measured December 12, 2026 on the local Web server. The adapter derived the manufacturer's product URL from the Malabrigo Ravelry permalink, verified the official embedded product title and shade ownership, and loaded one full Prismic-backed color card per lookup. Sock, Mechita and Rasta had no product-specific entries. Their browser thumbnails came from the official CDN. Render counts below are samples taken as soon as a visible thumbnail decoded in a fresh Chrome page. Lazy loading means they are smaller than total matched references.
+
+| Product | Ravelry ID | Ravelry shades | Manufacturer shades | Matched | Unresolved (conflicts) | Chrome decoded sample | First / repeat lookup |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Rios | 62569 | 187 | 143 | 130 | 57 (1) | 3 | 1,298 / 1,187 ms |
+| Arroyo | 74654 | 112 | 94 | 91 | 21 (2) | 1 | 1,332 / 1,094 ms |
+| Sock | 26385 | 171 | 106 | 80 | 91 (1) | 1 | 1,478 / 1,108 ms |
+| Mechita | 127348 | 104 | 77 | 76 | 28 (0) | 1 | 1,320 / 1,066 ms |
+| Rasta | 46836 | 116 | 96 | 94 | 22 (1) | 4 | 2,045 / 1,127 ms |
+
+Each live Malabrigo lookup used one Ravelry detail revalidation and two manufacturer requests for robots policy and the product page. Browser thumbnail requests were separate. The run used zero OpenAI and Brave calls. The optional brand-feed resolver and registry were tested with synthetic data for two separate products. When a brand policy explicitly permits web discovery, the fallback can use Brave first and OpenAI second, then verify the candidate's identity and explicit variants on an approved product path. AI supplies a candidate URL only. No live authorized feed or AI fallback was available for the gated brands in this run.
+
+| Permission-gated product | Ravelry ID | Ravelry shades | Live manufacturer catalog or rendered image coverage |
+| --- | ---: | ---: | --- |
+| Knitting for Olive Heavy Merino | 155575 | 79 | Pending authorized collection access |
+| Knitting for Olive Merino | 143049 | 133 | Pending authorized collection access |
+| Sandnes Garn Peer Gynt | 887 | 152 | Pending authorized product catalog access |
+| Sandnes Garn Sunday | 189641 | 117 | Pending authorized product catalog access |
+| DROPS Kid-Silk | 24537 | 103 | Pending authorized shade feed access |
+| Cardiff Cashmere Classic | 141320 | 91 | Pending authorized Shopify variant access |
+| Isager Highland | 6867 | 53 | Pending authorized variant access |
+
+Separately, Chrome verified the English picker, default quantity of one skein, both stepper controls, two independently counted lots and the saved photo on reload. Editing the specs to 50 g and 125 m produced 150 g and 375 m for three skeins. The form also saved a manual 12.5 g lot with unknown skein weight or length. Forced catalog and CDN faults verified separate failure messages and recovered with the retry button using the live catalog and thumbnail. The service worker installed and served cache version 13.

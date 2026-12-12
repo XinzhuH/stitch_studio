@@ -61,6 +61,8 @@ localhost 指打开网页的设备。从 Mac 上运行时，只有该 Mac 可以
 
 参数 `STITCH_YARN_SOURCES` 继续用于已有的授权商品页读取。目录映射和密钥文件仅保存在本机。
 
+For automatic product discovery from an authorized brand feed, point `STITCH_COLORWAY_POLICIES` at a local JSON array of policies. Each policy specifies `brand`, `searchUrl`, `productHosts`, `imageHosts`, `permission`, `automatedRetrieval`, `imageDisplay`, and optionally `attribution`, `retainMappings`, and `retainImageReferences`. The two permission flags must both be true. The search endpoint accepts `q` and optionally `productId` and returns `products` with exact `brand` and `name`, optional `weight`, `productId`, `source`, and a whole `catalog`. The supported payloads are complete structured colorways, Shopify Product JSON, a complete WooCommerce variation export, and identity-tagged JSON-LD with explicit variants. Use `colorOption` and `skuIsColorCode` when needed. An optional `STITCH_COLORWAY_REGISTRY` file stores verified product identity hints when the policy permits retention. Remove a stale entry from that file or revise the source policy to force rediscovery. Image references are retained only where the source policy allows it.
+
 | 数据源 | 启用方式 | 实际行为 |
 | --- | --- | --- |
 | Ravelry API | 设置 `RAVELRY_ACCESS_KEY` 与 `RAVELRY_PERSONAL_KEY` | 搜索目录、读取指定产品、识别匹配的 Ravelry 图样库毛线链接。生产凭证须有对应读取权限。 |

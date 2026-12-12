@@ -9,6 +9,8 @@
 dialog:has(#colorway-picker) { width: min(760px, calc(100% - 24px)); }
 #colorway-picker { display: grid; gap: 10px; margin: 16px 0 20px; }
 #colorway-picker > button { justify-self: start; }
+#colorway-picker > button[hidden] { display: none; }
+[data-purchase-stepper][hidden] { display: none; }
 #colorway-picker label { margin-bottom: 0; }
 .colorway-grid {
   display: grid;
@@ -36,6 +38,13 @@ dialog:has(#colorway-picker) { width: min(760px, calc(100% - 24px)); }
 .colorway-option[aria-pressed="true"] { border-color: var(--green); background: var(--soft); }
 .colorway-picture { aspect-ratio: 1; overflow: hidden; border-radius: 7px; background: var(--soft); }
 .colorway-picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.colorway-picture[data-image-failed]::after {
+  content: "Photo unavailable";
+  display: grid;
+  height: 100%;
+  place-items: center;
+  color: var(--muted);
+}
 .colorway-lots { display: grid; gap: 8px; }
 .colorway-lot { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
 .colorway-lot h4 { margin: 0; }
