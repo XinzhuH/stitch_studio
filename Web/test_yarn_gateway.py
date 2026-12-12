@@ -97,6 +97,38 @@ class GatewayTests(unittest.TestCase):
         with self.assertRaises(LookupError):
             gateway.detail("ravelry:8")
 
+    def test_ravelry_suggestions_fallback_without_ai_and_detail_maps_nested_specifications(self):
+        calls = []
+        yarn = {"id":7,"name":"Heavy Merino","permalink":"brand-heavy-merino","yarn_company_name":"Brand",
+                "yarn_weight":{"name":"Worsted"},"grams":50,"yardage":137}
+        detail = {**yarn,"yarn_company":{"name":"Maker"},"yarn_fibers":[{"percentage":100,"fiber_type":{"name":"Merino"}}],
+                  "min_gauge":18,"gauge_divisor":4,"min_needle_size":{"metric":4.5},
+                  "machine_washable":None,"yarn_attributes":[{"name":"Hand Wash Cold","yarn_attribute_group":{"name":"Care"}}],
+                  "photos":[{"id":5,"thumbnail_url":"https://example.com/product.jpg"}]}
+        def upstream(url,headers):
+            calls.append(url)
+            self.assertEqual(urlsplit(url).hostname,"api.ravelry.com")
+            params = parse_qs(urlsplit(url).query)
+            if "search.json" in url:
+                return {"yarns":[] if params["query"] == ["heavy mer"] else [yarn]}
+            self.assertEqual(params,{"include":["colorways"]})
+            return {"yarn":detail,"colorways":[{"id":1,"yarn_id":7,"name":None,"code":"005"},
+                                             {"id":2,"yarn_id":8,"name":"Other yarn","code":"005"}]}
+        gateway = Gateway({"RAVELRY_ACCESS_KEY":"test","RAVELRY_PERSONAL_KEY":"test","OPENAI_API_KEY":"test"},request=upstream)
+        suggestions = gateway.suggest("heavy mer")["results"]
+        self.assertEqual(len(calls),2)
+        self.assertEqual(suggestions[0]["weight"],"Worsted")
+        record = gateway.detail(suggestions[0]["id"])
+        self.assertEqual(record["brand"],"Maker")
+        self.assertEqual(record["fibers"],[{"name":"Merino","percent":100}])
+        self.assertEqual(record["gauge"],{"min":18,"max":None,"divisor":4})
+        self.assertEqual(record["tools"]["needleMin"],4.5)
+        self.assertEqual(record["care"]["wash"],"手洗")
+        self.assertEqual(record["care"]["verification"],"general")
+        self.assertNotIn("temp",record["care"])
+        self.assertEqual(record["colorways"],[{"id":"1","name":"","code":"005"}])
+        self.assertNotIn("image",record)
+
     def test_brave_key_alone_discovers_official_links_without_fetching(self):
         def read_page(url):
             self.fail("Unauthorized product HTML must not be fetched")
@@ -125,6 +157,7 @@ class GatewayTests(unittest.TestCase):
                       {"@type":"Product","color":"Red"}]}
         record = {"source":SOURCE}
         parse_product(page(schema),record,("cdn.example",))
+        self.assertEqual(record["image"],"https://cdn.example/generic.jpg")
         self.assertNotIn("price",record)
         blue,green,red = record["colorways"]
         self.assertEqual(blue["code"],"B1")
@@ -135,7 +168,69 @@ class GatewayTests(unittest.TestCase):
         self.assertNotIn("image",red)
         record = {"source":SOURCE}
         parse_product(page(schema),record)
+        self.assertNotIn("image",record)
         self.assertNotIn("image",record["colorways"][0])
+
+    def test_openai_discovers_only_cited_pages_without_bypassing_read_permissions(self):
+        def upstream(url,headers,payload):
+            self.assertEqual(url,"https://api.openai.com/v1/responses")
+            self.assertEqual(payload["tools"][0]["type"],"web_search")
+            self.assertFalse(payload["store"])
+            return {"output":[{"type":"web_search_call","status":"completed"},
+                {"type":"message","content":[{"type":"output_text","text":"Uncited https://fake.example/yarn",
+                 "annotations":[{"type":"url_citation","url":SOURCE,"title":"Pure Wool"},
+                                {"type":"url_citation","url":"https://new-brand.example/yarn/wool","title":"Wool"},
+                                {"type":"url_citation","url":"https://new-brand.example/","title":"Homepage"}]}]}]}
+        gateway = Gateway({**self.config,"OPENAI_API_KEY":"test","BRAVE_SEARCH_API_KEY":"test"},
+                          request=upstream,read_page=lambda url:page())
+        self.assertTrue(gateway.status()["openaiWeb"])
+        self.assertFalse(gateway.status()["brave"])
+        results = gateway.search("Pure Wool")["results"]
+        self.assertEqual(len(results),2)
+        self.assertEqual(gateway.detail(results[0]["id"])["grams"],50)
+        self.assertTrue(results[1]["linkOnly"])
+        self.assertNotIn("grams",results[1])
+        with self.assertRaises(LookupError):
+            gateway.detail(results[1]["id"])
+
+    def test_web_product_prefills_fields_only_from_the_selected_page(self):
+        text = "NAME: Pure Wool\nBRAND: Test Brand\nGRAMS: 50 g\nMETERS: 120 yd\n"
+        citations = [{"type":"url_citation","url":SOURCE + "?utm_source=openai","start_index":len(text)}]
+        def upstream(url,headers,payload):
+            self.assertEqual(payload["tools"][0]["filters"]["allowed_domains"],["brand.example"])
+            return {"output":[{"type":"web_search_call","status":"completed"},
+                {"type":"message","content":[{"type":"output_text","text":text,"annotations":citations}]}]}
+        gateway = Gateway({"OPENAI_API_KEY":"test"},request=upstream,
+                          read_page=lambda url:self.fail("Web search must not fetch unauthorized pages directly"))
+        result = gateway.web_product("web:test",SOURCE)
+        self.assertEqual(result["name"],"Pure Wool")
+        self.assertEqual(result["grams"],50)
+        self.assertAlmostEqual(result["meters"],109.728)
+        self.assertNotIn("fiber",result)
+        citations[0]["url"] = SOURCE + "?variant=another"
+        with self.assertRaises(LookupError):
+            gateway.web_product("web:test",SOURCE)
+
+    def test_malabrigo_catalog_keeps_each_picture_tied_to_its_own_sku(self):
+        def rich(text):
+            return [{"text":text}]
+        def color(slug, sku, name, image):
+            return {"data":{"yarn_type":{"uid":slug},"sku":rich(sku),"color_name":rich(name),"image":{"url":image}}}
+        aries = "https://images.prismic.io/malabrigo-website-prod/aries.png"
+        content = {"yarn":{"uid":"rios","data":{"yarn_title":rich("Rios"),"skein_weight":rich("100 grams"),
+                                               "yardage_meters":rich("210 yards (192 meters)")}},
+                   "collections":[{"colors":[color("rios","RIO278","Aries",aries),
+                                             color("rios","RIO284","Libra","https://other.example/libra.jpg"),
+                                             color("mecha","MEC278","Aries",aries)]}]}
+        state = {"requestResponses":[{"request":{"action":"getYarn","arguments":{"yarnTitle":"rios"}},
+                                      "response":{"value":{"content":content}}}]}
+        html = f"<script> window.__PRELOADED_STATE__ = eval(({json.dumps(state)}));</script>"
+        gateway = Gateway({},read_page=lambda _:html)
+        match = gateway.search("https://malabrigoyarn.com/yarns/rios")["results"][0]
+        product = gateway.detail(match["id"])
+        self.assertEqual((product["grams"],product["meters"]),(100,192))
+        self.assertEqual(product["colorways"],[{"code":"RIO278","name":"Aries","image":aries},
+                                               {"code":"RIO284","name":"Libra"}])
 
     def test_ai_opt_in_and_verbatim_quote_only(self):
         schema = {**PRODUCT,"additionalProperty":[]}

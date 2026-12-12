@@ -7,9 +7,22 @@ export const reserved = (state, yarn, except) => state.reservations.filter(entry
 export const available = (state, yarn) => Math.max(0, stock(state, yarn) - reserved(state, yarn));
 export const netUsed = (state, project, yarn) => state.ledger.filter(entry => entry.project === project && entry.yarn === yarn).reduce((sum, entry) => sum - entry.delta, 0);
 export function check(condition, message) { if (!condition) throw new Error(message); }
+
+export function purchaseAmounts(mode, quantity, skein, meters) {
+  check(Number.isFinite(quantity) && quantity > 0,'Enter a purchase quantity greater than zero.');
+  const knownWeight = Number.isFinite(skein) && skein > 0;
+  const knownLength = Number.isFinite(meters) && meters > 0;
+  if (mode === 'grams') return {grams:quantity,meters:knownWeight && knownLength ? quantity / skein * meters : undefined};
+  check(mode === 'skeins' && Number.isSafeInteger(quantity),'Enter a whole number of skeins.');
+  check(knownWeight,'Enter a weight per skein or switch to actual weight.');
+  const grams = quantity * skein;
+  check(Number.isFinite(grams),'Purchase weight is outside the supported range.');
+  return {grams,meters:knownLength ? quantity * meters : undefined};
+}
 export const units = {cm:1,in:2.54,g:1,oz:28.349523125,m:1,yd:0.9144};
 
-const productFields = ['name','brand','fiber','fibers','weight','skein','meters','superwash','source','retrievedAt','kind','evidence','care'];
+const productFields = ['name','brand','fiber','fibers','weight','skein','meters','superwash','source','retrievedAt',
+  'kind','evidence','care','catalogId','gauge','tools','yardage'];
 const productSpecs = lot => Object.fromEntries(productFields.map(key => [key,lot[key]]));
 const normalized = value => String(value ?? '').trim().toLocaleLowerCase();
 const productKey = product => JSON.stringify([normalized(product.brand),normalized(product.name)]);
@@ -19,7 +32,8 @@ export function catalogLot(state, lot, {shareEdits = false, preserveLegacy = fal
   const specs = productSpecs(lot);
   let product = state.products.find(item => item.id === lot.product);
   if (!product) {
-    product = state.products.find(item => productKey(item) === productKey(lot) &&
+    product = state.products.find(item => (!item.catalogId || !lot.catalogId || item.catalogId === lot.catalogId) &&
+      productKey(item) === productKey(lot) &&
       (!preserveLegacy || JSON.stringify(productSpecs(item)) === JSON.stringify(specs)));
   }
   if (!product) {
@@ -30,13 +44,17 @@ export function catalogLot(state, lot, {shareEdits = false, preserveLegacy = fal
       productKey(product) !== productKey(lot)), '该品牌下已有同名产品。');
     Object.assign(product,specs);
   }
+  if (lot.catalogId && !product.catalogId) product.catalogId = lot.catalogId;
   lot.product = product.id;
   const incoming = {product:product.id,name:lot.color ?? '',code:lot.colorCode ?? ''};
-  let color = state.colors.find(item => colorKey(item) === colorKey(incoming));
+  let color = state.colors.find(item => item.product === product.id && lot.catalogColorId && item.catalogId === lot.catalogColorId) ??
+    state.colors.find(item => (!item.catalogId || !lot.catalogColorId || item.catalogId === lot.catalogColorId) &&
+      colorKey(item) === colorKey(incoming));
   if (!color) {
-    color = {id:id(),...incoming};
+    color = {id:id(),...incoming,...(lot.catalogColorId ? {catalogId:lot.catalogColorId} : {})};
     state.colors.push(color);
   }
+  if (lot.catalogColorId && !color.catalogId) color.catalogId = lot.catalogColorId;
   lot.colorway = color.id;
   hydrateCatalog(state);
 }
@@ -48,7 +66,7 @@ function hydrateCatalog(state) {
     const product = products.get(lot.product);
     const color = colors.get(lot.colorway);
     check(product && color?.product === product.id, '毛线产品或颜色关联无效。');
-    Object.assign(lot,productSpecs(product),{color:color.name,colorCode:color.code});
+    Object.assign(lot,productSpecs(product),{color:color.name,colorCode:color.code,catalogColorId:color.catalogId});
   }
 }
 
@@ -107,7 +125,7 @@ export function shaping({start, end, rows, change, side = 'all', allowed, symmet
   });
 }
 
-export function post(state, yarn, delta, kind, project) {
+export function post(state, yarn, delta, kind, project, purchase) {
   const lot = state.yarn.find(record => record.id === yarn);
   check(lot && Number.isFinite(delta) && delta !== 0, '请输入有效的重量。');
   if (project) check(state.projects.some(value => value.id === project && !value.completed && value.yarn.includes(yarn)), '请先将这批毛线分配给项目。');
@@ -121,7 +139,7 @@ export function post(state, yarn, delta, kind, project) {
       if (reservation.grams <= 1e-8) state.reservations = state.reservations.filter(entry => entry !== reservation);
     }
   }
-  const meters = lot.skein && lot.meters ? delta * lot.meters / lot.skein : undefined;
+  const meters = purchase ? purchase.meters : lot.skein && lot.meters ? delta * lot.meters / lot.skein : undefined;
   check(meters === undefined || Number.isFinite(meters), '毛线长度超出支持范围。');
   state.ledger.push({id: id(), yarn, project, delta, meters, kind, at: today()});
 }
@@ -229,6 +247,13 @@ export function validate(state) {
   const lists = ['yarn','products','colors','profiles','patterns','projects','swatches','ledger','reservations','finished'];
   check(state && state.version === 2 && lists.every(key => Array.isArray(state[key])), '无法识别这份网页版备份。');
   const validID = value => typeof value === 'string' && /^[a-zA-Z0-9-]+$/.test(value);
+  const httpsURL = value => {
+    if (typeof value !== 'string') return false;
+    try {
+      const url = new URL(value);
+      return url.protocol === 'https:' && !url.username && !url.password;
+    } catch { return false; }
+  };
   for (const key of lists.filter(key => key !== 'reservations')) {
     check(state[key].every(item => item && validID(item.id)) && new Set(state[key].map(item => item.id)).size === state[key].length, '备份含有无效或重复的标识。');
   }
@@ -244,8 +269,17 @@ export function validate(state) {
   if (ruler) check([ruler.points,ruler.scale,ruler.width].every(value => Number.isFinite(value) && value > 0) &&
     ruler.points >= 10 && ruler.points <= 40, '备份含有无效校准。');
   for (const product of state.products) check(typeof product.name === 'string' && product.care &&
-    ['skein','meters'].every(key => product[key] == null || Number.isFinite(product[key]) && product[key] > 0),
+    ['skein','meters','yardage'].every(key => product[key] == null || Number.isFinite(product[key]) && product[key] > 0) &&
+    (product.catalogId == null || /^ravelry:[1-9][0-9]*$/.test(product.catalogId)),
     '备份含有无效产品规格。');
+  for (const color of state.colors) {
+    const origin = color.imageProvenance;
+    check((color.catalogId == null || typeof color.catalogId === 'string' && /^[1-9][0-9]*$/.test(color.catalogId)) &&
+      (color.image == null || httpsURL(color.image)) && (!origin ||
+        color.image && httpsURL(origin.source) && typeof origin.provider === 'string' &&
+        typeof origin.match === 'string' && ['high','medium'].includes(origin.confidence)),
+    '备份含有无效色号资料。');
+  }
   const lotIDs = new Set(state.yarn.map(item => item.id));
   const patternIDs = new Set(state.patterns.map(item => item.id));
   const swatchIDs = new Set(state.swatches.map(item => item.id));
